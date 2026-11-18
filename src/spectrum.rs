@@ -1,8 +1,8 @@
+use crate::simd::{cosine_similarity, euclidean_distance};
 use crate::{impl_fluent_builder_vanilla, workflow::MassTolerance};
 use chemistry_consts::MONOISOTOPIC_MASSES;
 use compact_str::CompactString;
 use rkyv::{Archive, Deserialize, Serialize};
-use similarity::{cosine_similarity, euclidean_distance};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use xxhash_rust::xxh32::xxh32;
 

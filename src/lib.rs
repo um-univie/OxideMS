@@ -5,6 +5,7 @@ pub mod io;
 pub mod plotting;
 #[cfg(feature = "sirius")]
 pub mod sirius;
+pub mod simd;
 pub mod spectrum;
 pub mod workflow;
 pub use spectrum::*;
