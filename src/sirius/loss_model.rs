@@ -328,7 +328,7 @@ pub(crate) static LOSS_SCORES_NEGATIVE: &[(&str, f64)] = &[
 ];
 
 use super::formula::Formula;
-use std::collections::HashMap;
+use rustc_hash::FxHashMap as HashMap;
 use std::str::FromStr;
 use std::sync::LazyLock;
 

@@ -59,16 +59,16 @@ fn parse_map(entries: &[(&str, f64)]) -> HashMap<Formula, f64> {
         .filter_map(|(s, v)| Formula::from_str(s).ok().map(|f| (f, *v)))
         .collect()
 }
-fn parse_set(entries: &[&str]) -> std::collections::HashSet<Formula> {
+fn parse_set(entries: &[&str]) -> rustc_hash::FxHashSet<Formula> {
     entries.iter().filter_map(|s| Formula::from_str(s).ok()).collect()
 }
 
 static COMMON_LOSSES: LazyLock<HashMap<Formula, f64>> = LazyLock::new(|| parse_map(t::COMMON_LOSSES));
-static IMPLAUSIBLE: LazyLock<std::collections::HashSet<Formula>> =
+static IMPLAUSIBLE: LazyLock<rustc_hash::FxHashSet<Formula>> =
     LazyLock::new(|| parse_set(t::IMPLAUSIBLE_LOSSES));
-static KNOWN_RADICALS: LazyLock<std::collections::HashSet<Formula>> =
+static KNOWN_RADICALS: LazyLock<rustc_hash::FxHashSet<Formula>> =
     LazyLock::new(|| parse_set(t::KNOWN_RADICALS));
-static STRANGE_LOSSES: LazyLock<std::collections::HashSet<Formula>> =
+static STRANGE_LOSSES: LazyLock<rustc_hash::FxHashSet<Formula>> =
     LazyLock::new(|| parse_set(t::STRANGE_ELEMENT_LOSSES));
 static COMMON_FRAGMENTS: LazyLock<HashMap<Formula, f64>> =
     LazyLock::new(|| parse_map(t::COMMON_FRAGMENTS));
@@ -76,7 +76,7 @@ static COMMON_ROOT_LOSSES: LazyLock<HashMap<Formula, f64>> =
     LazyLock::new(|| parse_map(t::COMMON_ROOT_LOSSES));
 static COMMON_LOSS_RECOMBINED: LazyLock<HashMap<Formula, f64>> =
     LazyLock::new(|| parse_map(t::COMMON_LOSS_RECOMBINED));
-static STRANGE_FRAGMENTS: LazyLock<std::collections::HashSet<Formula>> =
+static STRANGE_FRAGMENTS: LazyLock<rustc_hash::FxHashSet<Formula>> =
     LazyLock::new(|| parse_set(t::STRANGE_FRAGMENT_WHITELIST));
 
 /// Complementary error function, Abramowitz & Stegun 7.1.26 (|error| < 1.5e-7).
