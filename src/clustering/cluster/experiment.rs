@@ -504,31 +504,21 @@ impl SpectralExperiment {
         }
     }
 
-    /// Metabolomics preset, tuned by a full-factorial DOE (256 runs, mirroring the
-    /// proteomics preset's methodology) against the real, charge-filtered Astral
-    /// dataset scored by the internal MS-RT proxy (`average_weighted_cluster_purity`/
-    /// `calculate_n10_value`), cross-checked against the ALL_GNPS community spectral
-    /// library (InChIKey ground truth). See `oxidems_lib/publication/main.tex`
-    /// ("Tuning and Validation of the Metabolomics Preset") for the full derivation.
-    ///   - `epsilon` 0.5: scored by completeness/(1-purity) (completeness earned per
-    ///     unit of clustering error -- see the proteomics preset's docs for why the
-    ///     naive purity*completeness product is misleading), this score rises
-    ///     monotonically from 0.02 through 0.5 (0.91->2.04) then falls back through
-    ///     1.0 (1.97 at eps=0.7, 1.97 at eps=1.0), making 0.5 the real interior
-    ///     optimum -- notably not the same value as the proteomics preset (0.05),
-    ///     confirming these two domains genuinely need different operating points
-    ///     rather than sharing one.
-    ///   - no intensity transform: on the same real MS-RT ground truth, `none` clearly
-    ///     beats `sqrt` on completeness (0.147 vs. 0.079) at equal purity (~0.91) --
-    ///     the opposite of what the now-invalidated InChIKey-library comparison found,
-    ///     which is exactly why this preset was re-derived against real acquisition
-    ///     data instead.
-    ///   - `min_mz_range` 50 Da: still the dominant completeness lever (100 Da discards
-    ///     far more small-molecule spectra), confirmed again on this new ground truth.
-    ///   - relaxed `min_peaks` 3, no relative-intensity floor, `top_n_peaks` 50: all three
-    ///     confirmed to have negligible-to-zero measurable effect on this domain.
-    ///   - 20 ppm precursor tolerance, 0.05 Da fragment tolerance: both confirmed inert
-    ///     within the tested range, kept for consistency with the proteomics preset.
+    /// Metabolomics preset, selected on the MSV000093526 Astral benchmark
+    /// (DDA_top40, positive mode) against compound-level labels from an
+    /// ALL_GNPS library search, unknown charges kept. Options and epsilon were
+    /// chosen on the 24 water-extract runs and evaluated once on the 24
+    /// methanol-extract runs:
+    ///   - complete linkage at `epsilon` 0.3 (cosine >= 0.7 between every pair
+    ///     in a cluster). Methanol: compound purity 99.24%, ion completeness
+    ///     66.1%, within-run feature purity 86.9%, clustering rate 81.2%;
+    ///     Falcon 0.1.3 at its best setting under the same rule: 99.13%, 39.8%,
+    ///     86.5%, 13.2%. Single linkage reaches a higher ion completeness at
+    ///     the same purity floor only with a much lower feature purity.
+    ///   - preprocessing unchanged from the earlier DOE: `min_mz_range` 50 Da
+    ///     (the dominant completeness lever for small molecules), `min_peaks`
+    ///     3, no relative-intensity floor, `top_n_peaks` 50, no intensity
+    ///     transform, 20 ppm precursor and 0.05 Da fragment tolerance.
     pub fn metabolomics() -> Self {
         let mut workflow = WorkFlowManager::default();
         let min_mz = 50.0;
@@ -542,7 +532,8 @@ impl SpectralExperiment {
         let mut engine = ClusterEngine::default();
         engine.set_mz_range(min_mz, max_mz);
         engine.mz_tolerance = MassTolerance::Ppm(20.0);
-        engine.epsilon = 0.5;
+        engine.epsilon = 0.3;
+        engine.complete_linkage = true;
 
         Self {
             workflow,
