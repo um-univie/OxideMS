@@ -140,6 +140,44 @@ struct ShardSlot {
     offset: u64,
 }
 
+/// Per-task spill buffer size per shard before it is appended under the
+/// shard's lock (see [`MgfParser::parse_files_low_mem`]).
+const SHARD_APPEND_BYTES: usize = 256 * 1024;
+
+/// Cap on one task's total buffered spill bytes across all shards; when
+/// reached, every pending shard buffer of the task is appended.
+const TASK_PENDING_BYTES: usize = 4 * 1024 * 1024;
+
+/// Input bytes memory-mapped at once by [`MgfParser::parse_files_low_mem`].
+const LOW_MEM_MAP_BUDGET_BYTES: u64 = 1 << 30;
+
+/// Appends `buf` to shard `shard_idx` under its lock and turns the offsets of
+/// the keys listed in `idxs` (relative to the start of `buf`) into absolute
+/// shard-file offsets.
+fn append_to_shard(
+    pool: &[Mutex<ShardSlot>],
+    shard_idx: usize,
+    buf: &mut Vec<u8>,
+    idxs: &mut Vec<usize>,
+    keys: &mut [SpillKey],
+) -> io::Result<()> {
+    let base = {
+        let mut slot = pool[shard_idx]
+            .lock()
+            .expect("shard slot mutex poisoned by a panicking writer thread");
+        let base = slot.offset;
+        slot.writer.write_all(buf)?;
+        slot.offset += buf.len() as u64;
+        base
+    };
+    for &k in idxs.iter() {
+        keys[k].offset += base;
+    }
+    buf.clear();
+    idxs.clear();
+    Ok(())
+}
+
 /// A high-performance parser for MGF files.
 ///
 /// Uses memory-mapping and optional parallel processing via Rayon to parse mass spectra
@@ -460,24 +498,101 @@ impl MgfParser {
         mass_bucket_max_da: f64,
         collect_filtered: bool,
     ) -> io::Result<(Vec<SpillKey>, usize, Vec<SpectrumMetadata>)> {
-        let file = File::open(file_name)?;
+        self.parse_files_low_mem(
+            &[(file_name, file_index)],
+            spill_dir,
+            workflow,
+            mass_bucket_min_da,
+            mass_bucket_max_da,
+            collect_filtered,
+        )
+    }
 
-        // Map the file into virtual memory
-        let mmap = unsafe { Mmap::map(&file)? };
-
-        let estimated_spectra = mmap.len() / MGF_SPECTRA_SIZE;
-        let mut start_indices = Vec::with_capacity(estimated_spectra);
-
-        let begin_marker = b"BEGIN IONS";
-        for index in memmem::find_iter(&mmap, begin_marker) {
-            start_indices.push(index);
+    /// Multi-file form of [`parse_file_low_mem`](Self::parse_file_low_mem):
+    /// all `(path, file_index)` inputs are parsed in parallel.
+    ///
+    /// Files are processed in groups of at most 1 GiB of input (at least one
+    /// file per group), so only one group is memory-mapped at a time and
+    /// resident file pages stay bounded however large the corpus. Within a
+    /// group, files are scanned for record starts in parallel and records are
+    /// parsed in chunks drawn from all files, so a few large files and many
+    /// small ones both keep every thread busy. Record ids are assigned
+    /// consecutively per file in input order, identical to calling
+    /// `parse_file_low_mem` once per file in that order. Each task buffers its
+    /// spill bytes per shard (bounded at 4 MiB per task) and appends them under
+    /// the shard's lock in blocks, instead of taking the lock per record.
+    pub fn parse_files_low_mem(
+        &mut self,
+        files: &[(&str, usize)],
+        spill_dir: &Path,
+        workflow: &WorkFlowManager,
+        mass_bucket_min_da: f64,
+        mass_bucket_max_da: f64,
+        collect_filtered: bool,
+    ) -> io::Result<(Vec<SpillKey>, usize, Vec<SpectrumMetadata>)> {
+        let mut keys = Vec::new();
+        let mut total_parsed = 0usize;
+        let mut filtered = Vec::new();
+        let mut group: Vec<(&str, usize)> = Vec::new();
+        let mut group_bytes = 0u64;
+        let mut flush = |this: &mut Self, group: &mut Vec<(&str, usize)>| -> io::Result<()> {
+            let (k, n, f) = this.parse_file_group_low_mem(
+                group,
+                spill_dir,
+                workflow,
+                mass_bucket_min_da,
+                mass_bucket_max_da,
+                collect_filtered,
+            )?;
+            keys.extend(k);
+            total_parsed += n;
+            filtered.extend(f);
+            group.clear();
+            Ok(())
+        };
+        for &(name, idx) in files {
+            let size = std::fs::metadata(name)?.len();
+            if !group.is_empty() && group_bytes + size > LOW_MEM_MAP_BUDGET_BYTES {
+                flush(self, &mut group)?;
+                group_bytes = 0;
+            }
+            group.push((name, idx));
+            group_bytes += size;
         }
+        if !group.is_empty() {
+            flush(self, &mut group)?;
+        }
+        Ok((keys, total_parsed, filtered))
+    }
 
+    /// One group of [`parse_files_low_mem`](Self::parse_files_low_mem).
+    fn parse_file_group_low_mem(
+        &mut self,
+        files: &[(&str, usize)],
+        spill_dir: &Path,
+        workflow: &WorkFlowManager,
+        mass_bucket_min_da: f64,
+        mass_bucket_max_da: f64,
+        collect_filtered: bool,
+    ) -> io::Result<(Vec<SpillKey>, usize, Vec<SpectrumMetadata>)> {
         std::fs::create_dir_all(spill_dir)?;
+        let begin_marker = b"BEGIN IONS";
+        let maps: Vec<(Mmap, Vec<usize>)> = files
+            .par_iter()
+            .map(|(name, _)| -> io::Result<(Mmap, Vec<usize>)> {
+                let file = File::open(name)?;
+                // Map the file into virtual memory
+                let mmap = unsafe { Mmap::map(&file)? };
+                let starts: Vec<usize> = memmem::find_iter(&mmap, begin_marker).collect();
+                Ok((mmap, starts))
+            })
+            .collect::<io::Result<_>>()?;
 
-        let base_id = self.current_id as u64;
-        let n = start_indices.len();
-        self.current_id += n;
+        let mut base_ids = Vec::with_capacity(maps.len());
+        for (_, starts) in &maps {
+            base_ids.push(self.current_id as u64);
+            self.current_id += starts.len();
+        }
 
         if self.shard_pool.is_none() {
             self.shard_pool = Some(Self::open_shard_pool(
@@ -492,32 +607,43 @@ impl MgfParser {
             .expect("shard_pool was just initialized above if it was None");
         let parse_metadata = self.config.parse_metadata;
 
-        // Chunking here is purely for parallel load-balancing: unlike the old
-        // round-robin pool, which mass bucket a spectrum lands in has nothing
-        // to do with which chunk it's parsed in, so chunk count is decoupled
-        // from shard count.
-        let num_chunks = (rayon::current_num_threads() * 4).max(1);
-        let chunk_size = n.div_ceil(num_chunks).max(1);
+        // Chunking is purely for load balancing: which mass bucket a spectrum
+        // lands in does not depend on the chunk that parses it.
+        let total: usize = maps.iter().map(|(_, s)| s.len()).sum();
+        let chunk = total
+            .div_ceil(rayon::current_num_threads().max(1) * 8)
+            .clamp(256, 1 << 16);
+        let mut items: Vec<(usize, usize, usize)> = Vec::new();
+        for (f, (_, starts)) in maps.iter().enumerate() {
+            let mut a = 0;
+            while a < starts.len() {
+                let b = (a + chunk).min(starts.len());
+                items.push((f, a, b));
+                a = b;
+            }
+        }
 
         type ChunkResult = (Vec<SpillKey>, usize, Vec<SpectrumMetadata>);
-        let shard_results: Vec<io::Result<ChunkResult>> = start_indices
-            .par_chunks(chunk_size)
-            .enumerate()
-            .map(|(chunk_idx, chunk)| -> io::Result<ChunkResult> {
-                let mut shard_keys = Vec::with_capacity(chunk.len());
+        let results: Vec<io::Result<ChunkResult>> = items
+            .par_iter()
+            .map(|&(f, a, b)| -> io::Result<ChunkResult> {
+                let (mmap, starts) = &maps[f];
+                let file_index = files[f].1;
+                let base_id = base_ids[f];
+                let mut keys: Vec<SpillKey> = Vec::with_capacity(b - a);
                 let mut filtered = Vec::new();
                 let mut parsed_ok = 0usize;
-                let chunk_start = chunk_idx * chunk_size;
+                // shard -> (pending bytes, indices into `keys` whose offset is
+                // still relative to the start of the pending bytes)
+                let mut pending: std::collections::HashMap<usize, (Vec<u8>, Vec<usize>)> =
+                    std::collections::HashMap::new();
+                let mut pending_total = 0usize;
 
-                for (local_i, &start_idx) in chunk.iter().enumerate() {
-                    let global_i = chunk_start + local_i;
-                    let end_idx = start_indices
-                        .get(global_i + 1)
-                        .copied()
-                        .unwrap_or(mmap.len());
+                for i in a..b {
+                    let start_idx = starts[i];
+                    let end_idx = starts.get(i + 1).copied().unwrap_or(mmap.len());
                     let raw_block = &mmap[start_idx..end_idx];
-                    let record_id = base_id + global_i as u64;
-
+                    let record_id = base_id + i as u64;
                     let Some(mut record) = Self::parse_block_slice(raw_block, record_id, parse_metadata)
                     else {
                         continue;
@@ -532,7 +658,7 @@ impl MgfParser {
                     }
                     if record.peaks().is_empty() {
                         if collect_filtered {
-                            filtered.push(SpectrumMetadata::from_record(&record, global_i, file_index));
+                            filtered.push(SpectrumMetadata::from_record(&record, i, file_index));
                         }
                         continue;
                     }
@@ -550,7 +676,7 @@ impl MgfParser {
                     let low_mem_record = LowMemRecord {
                         msn,
                         scan_number,
-                        index: global_i,
+                        index: i,
                         title,
                         file_index,
                     };
@@ -559,35 +685,45 @@ impl MgfParser {
 
                     let shard_idx =
                         mass_bucket_index(neutral_mass, mass_bucket_min_da, mass_bucket_max_da);
-                    let offset = {
-                        let mut slot = pool[shard_idx]
-                            .lock()
-                            .expect("shard slot mutex poisoned by a panicking writer thread");
-                        slot.writer.write_all(&(bytes.len() as u32).to_le_bytes())?;
-                        slot.writer.write_all(&bytes)?;
-                        let offset = slot.offset;
-                        slot.offset += 4 + bytes.len() as u64;
-                        offset
-                    };
-
-                    shard_keys.push(SpillKey {
+                    let (buf, idxs) = pending.entry(shard_idx).or_default();
+                    let local_offset = buf.len() as u64;
+                    buf.extend_from_slice(&(bytes.len() as u32).to_le_bytes());
+                    buf.extend_from_slice(&bytes);
+                    keys.push(SpillKey {
                         id: low_mem_record.msn.id,
                         charge: low_mem_record.msn.charge(),
                         precursor_mz: low_mem_record.msn.precursor_mz,
                         neutral_mass,
                         shard: shard_idx as u32,
-                        offset,
+                        offset: local_offset,
                         len: bytes.len() as u32,
                     });
+                    idxs.push(keys.len() - 1);
+                    pending_total += 4 + bytes.len();
+                    if buf.len() >= SHARD_APPEND_BYTES {
+                        pending_total -= buf.len();
+                        append_to_shard(pool, shard_idx, buf, idxs, &mut keys)?;
+                    }
+                    if pending_total >= TASK_PENDING_BYTES {
+                        for (shard_idx, (buf, idxs)) in pending.iter_mut() {
+                            if !buf.is_empty() {
+                                append_to_shard(pool, *shard_idx, buf, idxs, &mut keys)?;
+                            }
+                        }
+                        pending_total = 0;
+                    }
                 }
-                Ok((shard_keys, parsed_ok, filtered))
+                for (shard_idx, (buf, idxs)) in pending.iter_mut() {
+                    if !buf.is_empty() {
+                        append_to_shard(pool, *shard_idx, buf, idxs, &mut keys)?;
+                    }
+                }
+                Ok((keys, parsed_ok, filtered))
             })
             .collect();
 
-        // Every bucket's BufWriter must be flushed before finalize_low_mem_partitions
-        // reopens shard files for reading — flush is cheap (userspace buffer
-        // -> OS page cache only), so doing it for the whole pool after every
-        // input file is negligible next to the actual parse/write work.
+        // Every bucket's BufWriter must be flushed before
+        // finalize_low_mem_partitions reopens shard files for reading.
         for slot in pool.iter() {
             slot.lock()
                 .expect("shard slot mutex poisoned by a panicking writer thread")
@@ -595,14 +731,14 @@ impl MgfParser {
                 .flush()?;
         }
 
-        let mut keys = Vec::with_capacity(n);
+        let mut keys = Vec::with_capacity(total);
         let mut total_parsed = 0usize;
         let mut filtered = Vec::new();
-        for shard_result in shard_results {
-            let (shard_keys, parsed_ok, shard_filtered) = shard_result?;
-            keys.extend(shard_keys);
+        for r in results {
+            let (k, parsed_ok, f) = r?;
+            keys.extend(k);
             total_parsed += parsed_ok;
-            filtered.extend(shard_filtered);
+            filtered.extend(f);
         }
         Ok((keys, total_parsed, filtered))
     }

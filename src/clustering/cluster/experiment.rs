@@ -368,6 +368,33 @@ fn strip_spectral_extension(file_stem: &str) -> &str {
 
 use crate::io::read_spectra as parse_spectral_file;
 
+/// Expands `inputs` into the list of spectral files to ingest: a directory
+/// contributes its files with a known spectral extension (sorted by name, so
+/// ingestion order does not depend on directory-listing order), a file is
+/// kept as given. Order of `inputs` is preserved.
+pub fn collect_spectral_paths(inputs: &[String]) -> Vec<String> {
+    let mut out = Vec::new();
+    for input in inputs {
+        let path = Path::new(input);
+        if path.is_dir() {
+            let mut files: Vec<String> = std::fs::read_dir(path)
+                .into_iter()
+                .flatten()
+                .filter_map(|e| {
+                    let p = e.ok()?.path();
+                    let s = p.to_str()?.to_string();
+                    (p.is_file() && has_known_spectral_extension(&s)).then_some(s)
+                })
+                .collect();
+            files.sort();
+            out.extend(files);
+        } else if path.is_file() {
+            out.push(input.clone());
+        }
+    }
+    out
+}
+
 /// Pulls the MS1 survey scans (`ms_level == 1`) out of a freshly parsed record
 /// list, converting them to [`Ms1Scan`] for `file_index`, and returns the
 /// remaining MS2+ records for the normal clustering pipeline. Runs before the
@@ -757,18 +784,23 @@ impl SpectralExperiment {
     }
 
     pub fn ingest_files_parallel(&mut self, folder_path: &str) {
-        self.workflow.use_parallel = false;
-        let paths: Vec<_> = std::fs::read_dir(folder_path)
-            .unwrap_or_else(|e| panic!("cannot read directory {folder_path:?}: {e}"))
-            .filter_map(|e| {
-                let path = e.ok()?.path();
-                if !path.is_file() {
-                    return None;
-                }
-                let s = path.to_str()?.to_string();
-                if has_known_spectral_extension(&s) { Some(s) } else { None }
-            })
-            .collect();
+        if !Path::new(folder_path).is_dir() {
+            panic!("cannot read directory {folder_path:?}");
+        }
+        let paths = collect_spectral_paths(&[folder_path.to_string()]);
+        self.ingest_paths_parallel(paths);
+    }
+
+    /// Parses and preprocesses many spectral files at once: files run in
+    /// parallel, and when there are fewer files than worker threads, parsing
+    /// and preprocessing inside each file run in parallel too, so a handful
+    /// of large files still keeps every core busy. Files are indexed in the
+    /// order given; spectrum ids are assigned densely in that order, exactly
+    /// as consecutive [`ingest_file`](Self::ingest_file) calls would.
+    pub fn ingest_paths_parallel(&mut self, paths: Vec<String>) {
+        let nested = paths.len() < rayon::current_num_threads();
+        let previous_parallel = self.workflow.use_parallel;
+        self.workflow.use_parallel = nested;
 
         let total_disk_size: u64 = paths
             .iter()
@@ -804,7 +836,7 @@ impl SpectralExperiment {
             .enumerate()
             .map(|(i, path)| {
                 let current_file_index = start_index + i;
-                self.process_single_file(&path, current_file_index)
+                self.process_single_file(&path, current_file_index, nested)
             })
             .collect();
 
@@ -821,12 +853,14 @@ impl SpectralExperiment {
             .enumerate()
             .for_each(|(index, spectrum)| spectrum.id = index as u64);
         self.rebuild_ms1_index();
+        self.workflow.use_parallel = previous_parallel;
     }
 
     fn process_single_file(
         &self,
         path: &str,
         file_index: usize,
+        parallel_within_file: bool,
     ) -> (
         Vec<MSNSpectrum>,
         Vec<SpectrumMetadata>,
@@ -835,7 +869,7 @@ impl SpectralExperiment {
         Vec<Ms1Scan>,
         Vec<SpectrumMetadata>,
     ) {
-        let parsed = parse_spectral_file(path, false)
+        let parsed = parse_spectral_file(path, parallel_within_file)
             .unwrap_or_else(|e| panic!("failed to parse spectral file {path:?}: {e}"));
 
         let raw_count = parsed.len();
@@ -1127,6 +1161,43 @@ impl SpectralExperiment {
         let (keys, total_parsed, filtered) = self.parser.parse_file_low_mem(
             file_path,
             file_index,
+            spill_dir,
+            &self.workflow,
+            self.engine.hasher.min_mz,
+            self.engine.hasher.max_mz,
+            self.emit_unclustered,
+        )?;
+        self.filtered_metadata.extend(filtered);
+        self.total_spectra_ingested += total_parsed;
+        self.low_mem_spill_dir = Some(spill_dir.to_path_buf());
+        self.low_mem_keys.extend(keys);
+        Ok(())
+    }
+
+    /// Multi-file form of [`ingest_file_low_mem`](Self::ingest_file_low_mem):
+    /// all files are parsed and spilled in one parallel pass (see
+    /// [`MgfParser::parse_files_low_mem`]). Files are indexed in the order
+    /// given, with the same ids and file indices as consecutive
+    /// `ingest_file_low_mem` calls.
+    pub fn ingest_files_low_mem(&mut self, file_paths: &[String], spill_dir: &Path) -> io::Result<()> {
+        if let Some(bad) = file_paths.iter().find(|p| !p.to_ascii_lowercase().ends_with(".mgf")) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("low-mem ingestion only supports MGF input, got {bad:?}"),
+            ));
+        }
+        let mut files = Vec::with_capacity(file_paths.len());
+        for file_path in file_paths {
+            let file_index = self.file_names.len();
+            let file_name = Path::new(file_path)
+                .file_name()
+                .and_then(|f| f.to_str())
+                .unwrap_or(file_path);
+            self.file_names.push(strip_spectral_extension(file_name).to_string());
+            files.push((file_path.as_str(), file_index));
+        }
+        let (keys, total_parsed, filtered) = self.parser.parse_files_low_mem(
+            &files,
             spill_dir,
             &self.workflow,
             self.engine.hasher.min_mz,
