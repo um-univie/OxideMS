@@ -1,13 +1,16 @@
 use super::dbscan::{
-    ClusterLabel, dbscan_bitmatrix, dbscan_upper_triangular, dbscan_upper_triangular_packed,
+    ClusterLabel, dbscan_bitmatrix, dbscan_upper_triangular_banded,
+    dbscan_upper_triangular_packed,
 };
 use super::flat_clusters::FlatClusters;
-use super::mz_partition::mz_charge_boundaries;
+use super::mz_partition::{mass_window_ends, mz_charge_boundaries, within_tolerance};
 use crate::{
     MSNSpectrum, SpectrumHasher,
     clustering::{
         bitset::{BitSetOpsMSB0, WORDSIZE},
-        k_cluster_ivf::{Edge, WINDOWED_EDGES_BLOCK_SIZE, graph_dbscan, windowed_mass_edges},
+        k_cluster_ivf::{
+            Edge, WINDOWED_EDGES_BLOCK_SIZE, WINDOWED_MIN_PARTITION, graph_dbscan, windowed_mass_edges,
+        },
     },
     workflow::MassTolerance,
 };
@@ -280,6 +283,13 @@ pub struct ClusterEngine {
     pub batch_size_threshold: usize,
     /// Threshold for switching to approximate graph-based clustering.
     pub approximate_threshold: usize,
+    /// Partitions with at least this many spectra are clustered by the exact
+    /// sorted-mass windowed edge search instead of one all-pairs matmul
+    /// (hashed mode). `usize::MAX` keeps the dense path for every partition
+    /// below `approximate_threshold`; both give the same clusters.
+    pub windowed_min_partition: usize,
+    /// Block size of the windowed edge search.
+    pub windowed_block_size: usize,
     /// Component used to vectorize sparse peaks.
     pub hasher: SpectrumHasher,
     /// Whether to use exact peak alignment instead of binning.
@@ -308,6 +318,8 @@ impl Default for ClusterEngine {
             rt_tolerance: None,
             batch_size_threshold: FAST_BATCH_NUMBER,
             approximate_threshold: LARGE_BATCH_THRESHOLD,
+            windowed_min_partition: WINDOWED_MIN_PARTITION,
+            windowed_block_size: WINDOWED_EDGES_BLOCK_SIZE,
             hasher: SpectrumHasher::new(101.0, 1500.0, MassTolerance::Da(0.05), hash_size),
             exact: false,
             min_neighbors: MIN_NEIGHBORS,
@@ -605,6 +617,10 @@ impl ClusterEngine {
         let precursor_mz_tolerance = self.mz_tolerance;
         let min_neighbors = self.min_neighbors;
         let hasher = &self.hasher;
+        let epsilon = self.epsilon;
+        let windowed_min_partition = self.windowed_min_partition;
+        let windowed_block_size = self.windowed_block_size;
+        let approximate_threshold = self.approximate_threshold;
 
         let batch_results: Vec<_> = if self.exact {
             batches
@@ -675,10 +691,18 @@ impl ClusterEngine {
                         )
                         .unwrap();
                         let symbolic = sparse_sim.symbolic();
+                        let masses: Vec<f64> =
+                            spectra.iter().map(|s| s.get_neutral_mass()).collect();
 
                         for col in 0..n_spectra {
                             for (idx, row) in symbolic.row_idx_of_col(col).enumerate() {
-                                if sparse_sim.val_of_col(col)[idx] >= threshold {
+                                // A pair outside the precursor tolerance is never a
+                                // neighbor, whatever its similarity.
+                                let in_window = row == col || {
+                                    let (a, b) = (masses[row], masses[col]);
+                                    within_tolerance(a.min(b), a.max(b), precursor_mz_tolerance)
+                                };
+                                if in_window && sparse_sim.val_of_col(col)[idx] >= threshold {
                                     bit_matrix_buffer
                                         [row * words_per_vertex..(row + 1) * words_per_vertex]
                                         .set_bit(col);
@@ -721,6 +745,25 @@ impl ClusterEngine {
                                 );
                             });
 
+                        // Spectra arrive sorted by precursor m/z within one charge,
+                        // i.e. by neutral mass.
+                        let neutral_masses: Vec<f64> =
+                            spectra.iter().map(|s| s.get_neutral_mass()).collect();
+
+                        if n_spectra >= windowed_min_partition {
+                            let edges = windowed_mass_edges(
+                                spectral_buffer,
+                                hash_size,
+                                &neutral_masses,
+                                precursor_mz_tolerance,
+                                epsilon,
+                                windowed_block_size,
+                                approximate_threshold,
+                            );
+                            let labels = graph_dbscan(n_spectra, &edges, epsilon, MIN_NEIGHBORS);
+                            return collect_and_refine(labels, spectra, precursor_mz_tolerance);
+                        }
+
                         #[cfg(target_vendor = "apple")]
                         let labels = {
                             unsafe {
@@ -739,11 +782,12 @@ impl ClusterEngine {
                                     n_spectra as i32,
                                 );
                             }
-                            dbscan_upper_triangular(
+                            dbscan_upper_triangular_banded(
                                 similarity_matrix_buffer,
                                 n_spectra,
                                 threshold,
                                 MIN_NEIGHBORS,
+                                &mass_window_ends(&neutral_masses, precursor_mz_tolerance),
                             )
                         };
 
@@ -754,11 +798,12 @@ impl ClusterEngine {
                                 spectral_buffer,
                                 hash_size,
                             );
-                            dbscan_upper_triangular(
+                            dbscan_upper_triangular_banded(
                                 similarity_matrix_buffer,
                                 n_spectra,
                                 threshold,
                                 MIN_NEIGHBORS,
+                                &mass_window_ends(&neutral_masses, precursor_mz_tolerance),
                             )
                         };
 
@@ -788,7 +833,9 @@ impl ClusterEngine {
         let epsilon = self.epsilon;
         let precursor_mz_tolerance = self.mz_tolerance;
 
-        let dbscan_labels = if n_spectra > self.approximate_threshold {
+        let dbscan_labels = if n_spectra > self.approximate_threshold
+            || (!self.exact && n_spectra >= self.windowed_min_partition)
+        {
             self.cluster_approx_graph(spectra, hash_size, epsilon)
         } else if self.exact {
             self.cluster_exact_sparse(spectra)
@@ -802,7 +849,8 @@ impl ClusterEngine {
                 .for_each(|(buf, spectrum)| {
                     hasher.into_vector_native(spectrum.spectrum.peaks.as_slice(), true, buf);
                 });
-            self.compute_dense_dbscan(n_spectra, hash_size)
+            let neutral_masses: Vec<f64> = spectra.iter().map(|s| s.get_neutral_mass()).collect();
+            self.compute_dense_dbscan(n_spectra, hash_size, &neutral_masses)
         };
 
         collect_and_refine(dbscan_labels, spectra, precursor_mz_tolerance)
@@ -845,7 +893,7 @@ impl ClusterEngine {
             &neutral_masses,
             self.mz_tolerance,
             epsilon,
-            WINDOWED_EDGES_BLOCK_SIZE,
+            self.windowed_block_size,
             // Reuses the same "how big before we need approximate search"
             // threshold that decides dense-vs-this-path in the first place:
             // a block whose candidate window is itself this large is a
@@ -863,6 +911,8 @@ impl ClusterEngine {
         let threshold = 1.0 - self.epsilon;
         let epsilon = self.epsilon;
 
+        let neutral_masses: Vec<f64> = spectra.iter().map(|s| s.get_neutral_mass()).collect();
+        let precursor_tolerance = self.mz_tolerance;
         let rows_data: Vec<(usize, Vec<u32>, Vec<f32>)> = spectra
             .par_iter()
             .enumerate()
@@ -913,7 +963,10 @@ impl ClusterEngine {
                         .filter_map(|&row_j| {
                             let score = scores[row_j];
                             scores[row_j] = 0.0;
-                            (score >= threshold).then_some(Edge {
+                            let (a, b) = (neutral_masses[*row_i], neutral_masses[row_j]);
+                            let in_window =
+                                within_tolerance(a.min(b), a.max(b), precursor_tolerance);
+                            (in_window && score >= threshold).then_some(Edge {
                                 source_id: *row_i,
                                 target_id: row_j,
                                 score,
@@ -956,7 +1009,13 @@ impl ClusterEngine {
     ///
     /// This method abstracts over different hardware-accelerated backends
     /// (Apple BLAS, Generic Parallel BLAS, or GPU).
-    fn compute_dense_dbscan(&mut self, n_spectra: usize, hash_size: usize) -> Vec<ClusterLabel> {
+    fn compute_dense_dbscan(
+        &mut self,
+        n_spectra: usize,
+        hash_size: usize,
+        neutral_masses: &[f64],
+    ) -> Vec<ClusterLabel> {
+        let window_ends = mass_window_ends(neutral_masses, self.mz_tolerance);
         let min_sim = 1.0 - self.epsilon;
 
         #[cfg(feature = "gpu")]
@@ -994,11 +1053,12 @@ impl ClusterEngine {
                     n_spectra as i32,
                 );
             }
-            return dbscan_upper_triangular(
+            return dbscan_upper_triangular_banded(
                 &self.similarity_matrix_buffer,
                 n_spectra,
                 min_sim,
                 MIN_NEIGHBORS,
+                &window_ends,
             );
         }
 
@@ -1010,11 +1070,12 @@ impl ClusterEngine {
                 hash_size,
             );
 
-            dbscan_upper_triangular(
+            dbscan_upper_triangular_banded(
                 &self.similarity_matrix_buffer,
                 n_spectra,
                 min_sim,
                 MIN_NEIGHBORS,
+                &window_ends,
             )
         }
     }

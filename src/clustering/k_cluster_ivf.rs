@@ -533,11 +533,23 @@ pub fn graph_dbscan(
     labels
 }
 
-/// Default block size for [`windowed_mass_edges`]'s batched matmul. Large
-/// enough to keep GEMM efficient (a 4096 x ~4096 f32 matmul is a solid-sized
-/// unit of work for faer/rayon), small enough that the "lookahead" superset
-/// each block computes past its own rows doesn't balloon.
-pub const WINDOWED_EDGES_BLOCK_SIZE: usize = 4096;
+/// Default block size for [`windowed_mass_edges`]'s batched matmul.
+///
+/// Each block computes a `block x window` matmul whose window reaches the
+/// tolerance of the block's heaviest row, so larger blocks compute more pairs
+/// that cannot be linked, while very small blocks lose GEMM efficiency.
+/// Measured on PXD021518 (one Haswell-EP node): 256 was within 3 % of the
+/// fastest block size at 48 threads and 1.7x faster than the dense path at
+/// both 1 and 48 threads; 1024 was slower than the dense path. With 4096
+/// (the 0.1.2 value) the windows cover 3.8x the pairs within tolerance on
+/// PXD000561, against 1.25x with 256.
+pub const WINDOWED_EDGES_BLOCK_SIZE: usize = 256;
+
+/// Partitions with at least this many spectra are clustered with
+/// [`windowed_mass_edges`] instead of one all-pairs matmul. Below one block
+/// the two do the same work; the threshold keeps the dense kernel for the
+/// many small partitions, where it has less overhead.
+pub const WINDOWED_MIN_PARTITION: usize = 256;
 
 /// Finds cosine-similarity edges within `mz_tolerance` of each other, given
 /// `bucket_data` (n_vectors x dim, L2-normalized hashed spectra) and

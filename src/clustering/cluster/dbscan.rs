@@ -334,6 +334,43 @@ pub fn dbscan_upper_triangular(
     dbscan_bitmatrix(&bit_matrix, num_points, min_pts, words_per_vertex)
 }
 
+/// DBSCAN on an upper-triangular similarity matrix, restricted to precursor
+/// mass windows.
+///
+/// Same as [`dbscan_upper_triangular`], except that `q` is a neighbor of `p`
+/// only if the pair also lies within the precursor mass tolerance: for
+/// `p < q`, `q` must lie in `p + 1..window_ends[p]` (see
+/// `mz_partition::mass_window_ends`; points must be sorted by neutral mass).
+/// Every point counts itself, as in `graph_dbscan`. A pair outside the mass
+/// tolerance can therefore never make a point core or connect two points,
+/// whatever its cosine similarity -- the same edge set the windowed path
+/// builds, so both paths cluster identically.
+///
+/// Only the band is read, so building the bitmatrix costs O(edges in band)
+/// instead of O(n^2).
+pub fn dbscan_upper_triangular_banded(
+    similarity_matrix: &[f32],
+    num_points: usize,
+    min_similarity: f32,
+    min_pts: usize,
+    window_ends: &[usize],
+) -> Vec<ClusterLabel> {
+    debug_assert_eq!(window_ends.len(), num_points);
+    let words_per_vertex = (num_points + WORDSIZE - 1) / WORDSIZE;
+    let mut bit_matrix = vec![0usize; num_points * words_per_vertex];
+    for i in 0..num_points {
+        bit_matrix[i * words_per_vertex..(i + 1) * words_per_vertex].set_bit(i);
+        let row = &similarity_matrix[i * num_points..(i + 1) * num_points];
+        for j in (i + 1)..window_ends[i] {
+            if row[j] >= min_similarity {
+                bit_matrix[i * words_per_vertex..(i + 1) * words_per_vertex].set_bit(j);
+                bit_matrix[j * words_per_vertex..(j + 1) * words_per_vertex].set_bit(i);
+            }
+        }
+    }
+    dbscan_bitmatrix(&bit_matrix, num_points, min_pts, words_per_vertex)
+}
+
 /// Core DBSCAN on a precomputed bitmatrix.
 ///
 /// `bit_matrix` is a flat array of `num_points * words_per_vertex` words where row `p`
