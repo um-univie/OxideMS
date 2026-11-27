@@ -191,6 +191,33 @@ fn strip_spectral_extension(file_stem: &str) -> &str {
 /// controls each parser's own internal per-file parallelism -- pass `false`
 /// when the caller already parallelizes across files (e.g. rayon over
 /// multiple files at once), to avoid oversubscribing threads.
+/// Expands `inputs` into the list of spectral files to ingest: a directory
+/// contributes its files with a known spectral extension (sorted by name, so
+/// ingestion order does not depend on directory-listing order), a file is
+/// kept as given. Order of `inputs` is preserved.
+pub fn collect_spectral_paths(inputs: &[String]) -> Vec<String> {
+    let mut out = Vec::new();
+    for input in inputs {
+        let path = Path::new(input);
+        if path.is_dir() {
+            let mut files: Vec<String> = std::fs::read_dir(path)
+                .into_iter()
+                .flatten()
+                .filter_map(|e| {
+                    let p = e.ok()?.path();
+                    let s = p.to_str()?.to_string();
+                    (p.is_file() && has_known_spectral_extension(&s)).then_some(s)
+                })
+                .collect();
+            files.sort();
+            out.extend(files);
+        } else if path.is_file() {
+            out.push(input.clone());
+        }
+    }
+    out
+}
+
 fn parse_spectral_file(path: &str, parallel: bool) -> io::Result<Vec<MassSpectralRecord>> {
     if path.to_lowercase().ends_with(".mzml") {
         let mut config = MzmlParserConfig::default();
@@ -544,15 +571,20 @@ impl SpectralExperiment {
     }
 
     pub fn ingest_files_parallel(&mut self, folder_path: &str) {
-        self.workflow.use_parallel = false;
-        let paths: Vec<_> = std::fs::read_dir(folder_path)
-            .unwrap()
-            .filter_map(|e| {
-                let path = e.ok()?.path();
-                let s = path.to_str()?.to_string();
-                if has_known_spectral_extension(&s) { Some(s) } else { None }
-            })
-            .collect();
+        let paths = collect_spectral_paths(&[folder_path.to_string()]);
+        self.ingest_paths_parallel(paths);
+    }
+
+    /// Parses and preprocesses many spectral files at once: files run in
+    /// parallel, and when there are fewer files than worker threads, parsing
+    /// and preprocessing inside each file run in parallel too, so a handful
+    /// of large files still keeps every core busy. Files are indexed in the
+    /// order given; spectrum ids are assigned densely in that order, exactly
+    /// as consecutive [`ingest_file`](Self::ingest_file) calls would.
+    pub fn ingest_paths_parallel(&mut self, paths: Vec<String>) {
+        let nested = paths.len() < rayon::current_num_threads();
+        let previous_parallel = self.workflow.use_parallel;
+        self.workflow.use_parallel = nested;
 
         let total_disk_size: u64 = paths
             .iter()
@@ -577,7 +609,7 @@ impl SpectralExperiment {
             .enumerate()
             .map(|(i, path)| {
                 let current_file_index = start_index + i;
-                self.process_single_file(&path, current_file_index)
+                self.process_single_file(&path, current_file_index, nested)
             })
             .collect();
 
@@ -591,14 +623,16 @@ impl SpectralExperiment {
             .par_iter_mut()
             .enumerate()
             .for_each(|(index, spectrum)| spectrum.id = index as u64);
+        self.workflow.use_parallel = previous_parallel;
     }
 
     fn process_single_file(
         &self,
         path: &str,
         file_index: usize,
+        parallel_within_file: bool,
     ) -> (Vec<MSNSpectrum>, Vec<SpectrumMetadata>, usize, FilterReport) {
-        let mut spectra = parse_spectral_file(path, false).unwrap();
+        let mut spectra = parse_spectral_file(path, parallel_within_file).unwrap();
 
         let raw_count = spectra.len();
         let mut report = self.workflow.execute_with_report(&mut spectra);
@@ -802,6 +836,41 @@ impl SpectralExperiment {
     ///
     /// Consumes `self.low_mem_keys`; call this once after all
     /// `ingest_file_low_mem` calls for the current batch are done.
+    /// Multi-file form of [`ingest_file_low_mem`](Self::ingest_file_low_mem):
+    /// all files are parsed and spilled in one parallel pass (see
+    /// `MgfParser::parse_files_low_mem`). Files are indexed in the order
+    /// given, with the same names and record ids as one
+    /// `ingest_file_low_mem` call per file in that order.
+    pub fn ingest_files_low_mem(&mut self, file_paths: &[String], spill_dir: &Path) -> io::Result<()> {
+        let mut files = Vec::with_capacity(file_paths.len());
+        for file_path in file_paths {
+            let file_index = self.file_names.len();
+            self.file_names.push(
+                file_path
+                    .split("/")
+                    .last()
+                    .unwrap()
+                    .split(".mgf")
+                    .next()
+                    .unwrap()
+                    .to_string(),
+            );
+            files.push((file_path.as_str(), file_index));
+        }
+        let (keys, total_parsed) = self.parser.parse_files_low_mem(
+            &files,
+            spill_dir,
+            &self.workflow,
+            self.filter_unknown_charge,
+            self.engine.hasher.min_mz,
+            self.engine.hasher.max_mz,
+        )?;
+        self.total_spectra_ingested += total_parsed;
+        self.low_mem_spill_dir = Some(spill_dir.to_path_buf());
+        self.low_mem_keys.extend(keys);
+        Ok(())
+    }
+
     pub fn finalize_low_mem_partitions(&mut self) -> io::Result<Vec<(PathBuf, usize)>> {
         let spill_dir = self.low_mem_spill_dir.clone().ok_or_else(|| {
             io::Error::new(
@@ -814,10 +883,14 @@ impl SpectralExperiment {
         fs::create_dir_all(&partitions_dir)?;
 
         let mut sorted = std::mem::take(&mut self.low_mem_keys);
-        sorted.sort_unstable_by(|a, b| {
+        // Ties on (charge, precursor m/z) are broken by record id, so partition
+        // contents and order do not depend on the order in which parallel
+        // ingest tasks produced the keys.
+        sorted.par_sort_unstable_by(|a, b| {
             (a.charge, a.precursor_mz)
                 .partial_cmp(&(b.charge, b.precursor_mz))
                 .unwrap_or(std::cmp::Ordering::Equal)
+                .then(a.id.cmp(&b.id))
         });
         let boundaries = mz_charge_boundaries(
             &sorted,
@@ -1286,30 +1359,43 @@ impl SpectralExperiment {
         let mut writer = std::io::BufWriter::new(&mut file);
         writer.write(format!("# RedshiftMS (OxideMS core v{}) {}\n# eps = {}\n# hash_len = {}\n# total_spectra_parsed = {}\nidentifier,precursor_charge,precursor_mz,retention_time,cluster\n", env!("CARGO_PKG_VERSION"), if self.engine.exact {"(exact)"} else {""},  self.engine.epsilon, self.engine.hash_size(), self.total_spectra_ingested).as_bytes())
             .unwrap();
-        let mut counter = 0;
-        for cluster in clusters.iter() {
-            counter += 1;
-            for spectrum in cluster {
-                let metadata = self.metadata.get(*spectrum).unwrap();
-                let precursor_charge = metadata.charge;
-                let precursor_mz = metadata.precursor_mz;
-                let retention_time = metadata.retention_time_in_seconds;
-                writer
-                    .write(
-                        format!(
-                            "mzspec:USI000000:{}:scan:{},{},{},{},{}\n",
-                            &self.file_names[metadata.file_index],
-                            metadata.scan_number,
-                            precursor_charge,
-                            precursor_mz,
-                            retention_time,
-                            counter,
-                        )
-                        .as_bytes(),
-                    )
-                    .unwrap();
+        // Lines are formatted in parallel, a batch of clusters at a time (bounded
+        // memory), and written in cluster order, so the output is byte-identical
+        // to formatting them one by one.
+        let cluster_list: Vec<&[usize]> = clusters.iter().collect();
+        const BATCH: usize = 1 << 16;
+        for (batch_idx, batch) in cluster_list.chunks(BATCH).enumerate() {
+            let parts: Vec<String> = batch
+                .par_chunks(1024)
+                .enumerate()
+                .map(|(chunk_idx, chunk)| {
+                    let mut text = String::with_capacity(chunk.len() * 256);
+                    for (i, cluster) in chunk.iter().enumerate() {
+                        let counter = batch_idx * BATCH + chunk_idx * 1024 + i + 1;
+                        for spectrum in cluster.iter() {
+                            let metadata = self.metadata.get(*spectrum).unwrap();
+                            use std::fmt::Write as _;
+                            writeln!(
+                                text,
+                                "mzspec:USI000000:{}:scan:{},{},{},{},{}",
+                                &self.file_names[metadata.file_index],
+                                metadata.scan_number,
+                                metadata.charge,
+                                metadata.precursor_mz,
+                                metadata.retention_time_in_seconds,
+                                counter,
+                            )
+                            .unwrap();
+                        }
+                    }
+                    text
+                })
+                .collect();
+            for part in parts {
+                writer.write_all(part.as_bytes()).unwrap();
             }
         }
+        writer.flush().unwrap();
     }
 
     /// Builds a real, peak-level consensus spectrum for one cluster's members.
