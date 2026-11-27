@@ -1492,8 +1492,8 @@ impl ClusterEngine {
     ///
     /// This method performs two main steps:
     /// 1. Coarse grouping by charge and precursor m/z within `mz_tolerance`.
-    /// 2. Refinement of groups into chains where every spectrum is within tolerance
-    ///     of at least one other.
+    /// 2. Refinement of each group by complete linkage on precursor m/z, so the
+    ///     m/z span of every resulting batch stays within tolerance.
     ///
     /// The resulting batches are sorted into `fast_batches` or `slow_batches`
     /// based on their size.
