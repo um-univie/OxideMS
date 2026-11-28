@@ -1,5 +1,5 @@
 use super::dbscan::ClusterLabel;
-use super::engine::{ClusterEngine, SpectrumMetadata, fast_dot_product};
+use super::engine::{ClusterEngine, LinkageSimilarity, SpectrumMetadata, fast_dot_product};
 use super::flat_clusters::FlatClusters;
 use super::mz_partition::mz_charge_boundaries;
 use crate::{
@@ -510,11 +510,14 @@ impl SpectralExperiment {
     /// chosen on the 24 water-extract runs and evaluated once on the 24
     /// methanol-extract runs:
     ///   - complete linkage at `epsilon` 0.3 (cosine >= 0.7 between every pair
-    ///     in a cluster). Methanol: compound purity 99.24%, ion completeness
-    ///     66.1%, within-run feature purity 86.9%, clustering rate 81.2%;
-    ///     Falcon 0.1.3 at its best setting under the same rule: 99.13%, 39.8%,
-    ///     86.5%, 13.2%. Single linkage reaches a higher ion completeness at
-    ///     the same purity floor only with a much lower feature purity.
+    ///     in a cluster), on the graph similarities
+    ///     ([`LinkageSimilarity::Graph`]). Methanol: compound purity 99.26%,
+    ///     ion completeness 65.0%, within-run feature purity 87.1%,
+    ///     clustering rate 81.8%; Falcon 0.1.3 at its best setting under the
+    ///     same rule: 99.13%, 39.8%, 86.5%, 13.2%. Exact similarities give
+    ///     99.24%, 66.1%, 86.9%, 81.2% at about three times the wall time.
+    ///     Single linkage reaches a higher ion completeness at the same purity
+    ///     floor only with a much lower feature purity.
     ///   - preprocessing unchanged from the earlier DOE: `min_mz_range` 50 Da
     ///     (the dominant completeness lever for small molecules), `min_peaks`
     ///     3, no relative-intensity floor, `top_n_peaks` 50, no intensity
@@ -534,6 +537,7 @@ impl SpectralExperiment {
         engine.mz_tolerance = MassTolerance::Ppm(20.0);
         engine.epsilon = 0.3;
         engine.complete_linkage = true;
+        engine.linkage_similarity = LinkageSimilarity::Graph;
 
         Self {
             workflow,
