@@ -457,17 +457,18 @@ impl SpectralExperiment {
     /// truth (see `ms-cluster-benchmark/doe/README.md` and
     /// `oxidems_lib/publication/main.tex`, "Tuning and Validation of the
     /// Proteomics Preset"):
-    ///   - `epsilon` 0.05: an earlier pass scored the epsilon sweep with a plain
-    ///     `purity * completeness` product and concluded 0.3 was best. That metric
-    ///     is badly misleading near the purity ceiling this domain operates in --
-    ///     e.g. on PXD000561, purity 0.997->0.941 "looks like" a 5.6-point dip, but
-    ///     is actually an ~19x increase in the clustering error rate (1-purity)
-    ///     for only ~1.6x more completeness. Re-scored by completeness/(1-purity)
-    ///     (completeness earned per unit of error, respecting that error rate is
-    ///     the thing with real multiplicative cost) across a fine 9-point sweep
-    ///     (0.01 to 0.3), 0.05 is a clean interior optimum on *all three* real
-    ///     datasets simultaneously -- lower values (0.01-0.03) score worse too, so
-    ///     this isn't a boundary artifact either direction.
+    ///   - complete linkage at `epsilon` 0.3 on the graph similarities
+    ///     ([`LinkageSimilarity::Graph`]): every pair in a cluster reaches cosine
+    ///     0.7. Single linkage chains distinct peptides through weak bridges
+    ///     once epsilon grows, which is why the earlier single-linkage preset
+    ///     had to sit at 0.05; complete linkage removes those bridges, so a
+    ///     larger epsilon finds the weak true links without the mixing. Chosen
+    ///     on PXD000561 and checked on PXD000865, PXD004452 (held out),
+    ///     PXD021518 and PXD023047: 0.3 is the largest epsilon at which purity
+    ///     stays >= 99.7% on all five (99.69-99.86%), at clustering rates of
+    ///     56-81%, against 35-66% for single linkage at the same purity. At
+    ///     matched purity it clusters 15-40 points more spectra than Falcon
+    ///     0.1.3 on the large sets, with lower pair error.
     ///   - no intensity transform, `top_n_peaks` 50, `min_peaks`/`min_mz_range`
     ///     confirmed to have zero measurable effect on purity or completeness for
     ///     this domain (identical outputs across every tested level) -- kept at the
@@ -493,7 +494,9 @@ impl SpectralExperiment {
 
         let mut engine = ClusterEngine::default();
         engine.set_mz_range(min_mz, max_mz);
-        engine.epsilon = 0.05;
+        engine.epsilon = 0.3;
+        engine.complete_linkage = true;
+        engine.linkage_similarity = LinkageSimilarity::Graph;
 
         Self {
             workflow,
