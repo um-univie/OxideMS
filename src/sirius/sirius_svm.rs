@@ -38,7 +38,7 @@
 //! J. Cheminform. 8, 5 (2016), §"chemical prior".
 
 use super::formula::Formula;
-use std::collections::HashSet;
+use rustc_hash::FxHashSet as HashSet;
 use std::str::FromStr;
 use std::sync::LazyLock;
 

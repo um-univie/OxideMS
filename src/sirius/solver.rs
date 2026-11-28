@@ -25,7 +25,8 @@ use super::scoring::FormulaScorer;
 use super::tree::{FragmentationTree, TreeEdge, TreeNode};
 use crate::spectrum::Peak;
 use crate::workflow::MassTolerance;
-use std::collections::{HashMap, HashSet};
+use rayon::prelude::*;
+use rustc_hash::{FxHashMap as HashMap, FxHashSet as HashSet};
 
 /// Configuration parameters for Fragmentation Tree building and scoring
 #[derive(Debug, Clone)]
@@ -688,7 +689,7 @@ impl FragmentationTreeBuilder {
                 .collect()
         };
         let all_filtered: Vec<Vec<AnnotatedPeak>> =
-            precursor_formulas.iter().map(filtered_for).collect();
+            precursor_formulas.par_iter().map(filtered_for).collect();
 
         // SIRIUS `Beautification` (`FasterTreeComputationInstance`): the
         // tree-size bonus is tuned per spectrum, not fixed. Start at the profile
@@ -698,11 +699,16 @@ impl FragmentationTreeBuilder {
         // MAX_TREESIZE. Then build every candidate once at that bonus with the
         // configured solver. Under the Native objective the fixed
         // `config.tree_size_bonus` is used directly.
-        let beautified_bonus = if self.config.scoring == ScoringModel::Sirius {
+        //
+        // The candidates of one spectrum are solved in parallel (order-preserving
+        // `par_iter`, so results do not depend on the thread count): spectra with
+        // thousands of candidates otherwise run on one thread while the rest of
+        // the pool idles.
+        let (beautified_bonus, last_trial) = if self.config.scoring == ScoringModel::Sirius {
             let mut bonus = SIRIUS_TREE_SIZE_START;
             loop {
                 let trial: Vec<FragmentationTree> = precursor_formulas
-                    .iter()
+                    .par_iter()
                     .zip(&all_filtered)
                     .map(|(cand, fp)| {
                         self.build_tree_from_annotated_tuned(
@@ -726,12 +732,12 @@ impl FragmentationTreeBuilder {
                         && t.nodes.len() >= need
                 });
                 if high_quality || bonus >= SIRIUS_TREE_SIZE_MAX {
-                    break bonus;
+                    break (bonus, Some(trial));
                 }
                 bonus += SIRIUS_TREE_SIZE_STEP;
             }
         } else {
-            self.config.tree_size_bonus
+            (self.config.tree_size_bonus, None)
         };
 
         // Pass 1. With a shortlist configured this is the cheap heuristic over every
@@ -740,20 +746,31 @@ impl FragmentationTreeBuilder {
             Some(_) => SolverKind::CriticalPath,
             None => self.config.solver,
         };
-        let mut results = Vec::with_capacity(precursor_formulas.len());
-        for (cand, filtered_peaks) in precursor_formulas.iter().zip(&all_filtered) {
-            let tree = self.build_tree_from_annotated_tuned(
-                cand,
-                precursor_mz,
-                peaks,
-                filtered_peaks,
-                ms1_peaks,
-                adduct,
-                beautified_bonus,
-                first_pass,
-            );
-            results.push((*cand, tree));
-        }
+        // The last Beautification trial already built every candidate with
+        // Critical-Path at the final bonus; when that is also the first pass's
+        // solver, those trees are this pass's result.
+        let mut results: Vec<(Formula, FragmentationTree)> = match last_trial {
+            Some(trial) if first_pass == SolverKind::CriticalPath => {
+                precursor_formulas.iter().copied().zip(trial).collect()
+            }
+            _ => precursor_formulas
+                .par_iter()
+                .zip(&all_filtered)
+                .map(|(cand, filtered_peaks)| {
+                    let tree = self.build_tree_from_annotated_tuned(
+                        cand,
+                        precursor_mz,
+                        peaks,
+                        filtered_peaks,
+                        ms1_peaks,
+                        adduct,
+                        beautified_bonus,
+                        first_pass,
+                    );
+                    (*cand, tree)
+                })
+                .collect(),
+        };
 
         // Pass 2. Re-solve the leaders exactly. Critical-Path never over-scores a
         // tree — it is a restriction of the same objective — so the upgrade can
@@ -766,18 +783,27 @@ impl FragmentationTreeBuilder {
                 order.sort_by(|&a, &b| {
                     results[b].1.total_score.total_cmp(&results[a].1.total_score)
                 });
-                for &i in order.iter().take(n) {
-                    let cand = results[i].0;
-                    results[i].1 = self.build_tree_from_annotated_tuned(
-                        &cand,
-                        precursor_mz,
-                        peaks,
-                        &all_filtered[i],
-                        ms1_peaks,
-                        adduct,
-                        beautified_bonus,
-                        self.config.solver,
-                    );
+                let resolved: Vec<(usize, FragmentationTree)> = order
+                    .iter()
+                    .take(n)
+                    .collect::<Vec<_>>()
+                    .into_par_iter()
+                    .map(|&i| {
+                        let tree = self.build_tree_from_annotated_tuned(
+                            &results[i].0,
+                            precursor_mz,
+                            peaks,
+                            &all_filtered[i],
+                            ms1_peaks,
+                            adduct,
+                            beautified_bonus,
+                            self.config.solver,
+                        );
+                        (i, tree)
+                    })
+                    .collect();
+                for (i, tree) in resolved {
+                    results[i].1 = tree;
                 }
             }
         }
@@ -794,38 +820,42 @@ impl FragmentationTreeBuilder {
         if self.config.recalibrate {
             let mut order: Vec<usize> = (0..results.len()).collect();
             order.sort_by(|&a, &b| results[b].1.total_score.total_cmp(&results[a].1.total_score));
-            for &i in order.iter().take(RECAL_TOP_N) {
-                let cand = results[i].0;
-                let Some((intercept, slope)) = recalibration_from_tree(&results[i].1, adduct)
-                else {
-                    continue;
-                };
-                let recal: Vec<Peak> = peaks
-                    .iter()
-                    .map(|p| Peak { mz: intercept + slope * p.mz, intensity: p.intensity })
-                    .collect();
-                let mut reannotated =
-                    annotator.annotate_peaks(&recal, &cand, self.config.tolerance);
-                // Score against the corrected masses, report the measured ones —
-                // the same convention the drift pass uses.
-                for (annotated, original) in reannotated.iter_mut().zip(peaks) {
-                    annotated.mz = original.mz;
-                }
-                reannotated.retain(|p| !p.candidates.is_empty());
-                let recal_precursor = intercept + slope * precursor_mz;
-                let tree = self.build_tree_from_annotated_tuned(
-                    &cand,
-                    recal_precursor,
-                    peaks,
-                    &reannotated,
-                    ms1_peaks,
-                    adduct,
-                    beautified_bonus,
-                    self.config.solver,
-                );
-                if tree.total_score > results[i].1.total_score {
-                    results[i].1 = tree;
-                }
+            let recalibrated: Vec<(usize, FragmentationTree)> = order
+                .iter()
+                .take(RECAL_TOP_N)
+                .collect::<Vec<_>>()
+                .into_par_iter()
+                .filter_map(|&i| {
+                    let cand = results[i].0;
+                    let (intercept, slope) = recalibration_from_tree(&results[i].1, adduct)?;
+                    let recal: Vec<Peak> = peaks
+                        .iter()
+                        .map(|p| Peak { mz: intercept + slope * p.mz, intensity: p.intensity })
+                        .collect();
+                    let mut reannotated =
+                        annotator.annotate_peaks(&recal, &cand, self.config.tolerance);
+                    // Score against the corrected masses, report the measured ones —
+                    // the same convention the drift pass uses.
+                    for (annotated, original) in reannotated.iter_mut().zip(peaks) {
+                        annotated.mz = original.mz;
+                    }
+                    reannotated.retain(|p| !p.candidates.is_empty());
+                    let recal_precursor = intercept + slope * precursor_mz;
+                    let tree = self.build_tree_from_annotated_tuned(
+                        &cand,
+                        recal_precursor,
+                        peaks,
+                        &reannotated,
+                        ms1_peaks,
+                        adduct,
+                        beautified_bonus,
+                        self.config.solver,
+                    );
+                    (tree.total_score > results[i].1.total_score).then_some((i, tree))
+                })
+                .collect();
+            for (i, tree) in recalibrated {
+                results[i].1 = tree;
             }
         }
 
@@ -1227,7 +1257,7 @@ impl FragmentationTreeBuilder {
         // 4. Construct Final Fragmentation Tree
         let mut final_nodes = Vec::with_capacity(tree_vertices.len());
         let mut final_edges = Vec::with_capacity(tree_vertices.len().saturating_sub(1));
-        let mut graph_to_tree_id: HashMap<usize, usize> = HashMap::with_capacity(tree_vertices.len());
+        let mut graph_to_tree_id: HashMap<usize, usize> = HashMap::with_capacity_and_hasher(tree_vertices.len(), Default::default());
 
         for (tree_id, &v_id) in tree_vertices.iter().enumerate() {
             graph_to_tree_id.insert(v_id, tree_id);
@@ -1394,7 +1424,7 @@ fn select_dag_dp(
     root_colors: &HashSet<usize>,
 ) -> (Vec<usize>, Vec<Option<usize>>) {
     // Best candidate vertex per color.
-    let mut best_for_color: HashMap<usize, usize> = HashMap::new();
+    let mut best_for_color: HashMap<usize, usize> = HashMap::default();
     for (i, v) in vertices.iter().enumerate().skip(1) {
         let Some(c) = v.peak_idx else { continue };
         if root_colors.contains(&c) {
@@ -1417,7 +1447,7 @@ fn select_dag_dp(
 
     // Retained edges, grouped by parent, deduped so a parent has at most one
     // edge to any given child (the best-weight one).
-    let mut child_edges: Vec<HashMap<usize, usize>> = vec![HashMap::new(); num_vertices];
+    let mut child_edges: Vec<HashMap<usize, usize>> = vec![HashMap::default(); num_vertices];
     for (ei, e) in edges.iter().enumerate() {
         if !keep.contains(&e.from) || !keep.contains(&e.to) {
             continue;
@@ -1613,7 +1643,7 @@ fn select_exact(
 ) -> (Vec<usize>, Vec<Option<usize>>) {
     // Distinct colours in play (peaks with a surviving vertex, minus the root's).
     let mut color_list: Vec<usize> = Vec::new();
-    let mut color_bit: HashMap<usize, usize> = HashMap::new();
+    let mut color_bit: HashMap<usize, usize> = HashMap::default();
     for v in vertices.iter().skip(1) {
         let Some(c) = v.peak_idx else { continue };
         if root_colors.contains(&c) {
@@ -1647,7 +1677,7 @@ fn select_exact(
         Leaf,
         Child(usize, u32), // (edge_idx to the child, child's colour subset)
     }
-    let mut g: Vec<HashMap<u32, (f64, Back)>> = vec![HashMap::new(); num_vertices];
+    let mut g: Vec<HashMap<u32, (f64, Back)>> = vec![HashMap::default(); num_vertices];
 
     // Children before parents: vertices are descending mass, so descending index
     // is light -> heavy.
@@ -1657,7 +1687,7 @@ fn select_exact(
             continue;
         }
         let base_set: u32 = vb.map_or(0, |b| 1u32 << b);
-        let mut local: HashMap<u32, (f64, Back)> = HashMap::new();
+        let mut local: HashMap<u32, (f64, Back)> = HashMap::default();
         local.insert(base_set, (vertices[v].weight, Back::Leaf));
 
         let mut changed = true;

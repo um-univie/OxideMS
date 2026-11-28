@@ -6,7 +6,7 @@ use super::rules::ChemicalRules;
 use super::scoring::{FormulaScorer, ScoredFormula};
 use crate::spectrum::Peak;
 use crate::workflow::MassTolerance;
-use std::collections::HashMap;
+use rustc_hash::FxHashMap as HashMap;
 use std::sync::{Arc, LazyLock};
 
 /// The three fragment decomposers, built once. Their Round-Robin DP tables cost
@@ -76,7 +76,7 @@ impl Default for SpectrumAnnotator {
             scorer: FormulaScorer::default(),
             rules: ChemicalRules::loose(),
             adduct: Adduct::protonated(),
-            common_losses: HashMap::new(),
+            common_losses: HashMap::default(),
             use_learned_losses: true,
         };
         annotator.init_common_losses();
@@ -93,7 +93,7 @@ impl SpectrumAnnotator {
             scorer: FormulaScorer::new(tolerance_ppm, 0.05),
             rules: ChemicalRules::loose(),
             adduct: Adduct::protonated(),
-            common_losses: HashMap::new(),
+            common_losses: HashMap::default(),
             use_learned_losses: true,
         };
         annotator.init_common_losses();
