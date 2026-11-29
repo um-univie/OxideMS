@@ -465,10 +465,10 @@ impl SpectralExperiment {
     ///     larger epsilon finds the weak true links without the mixing. Chosen
     ///     on PXD000561 and checked on PXD000865, PXD004452 (held out),
     ///     PXD021518 and PXD023047: 0.3 is the largest epsilon at which purity
-    ///     stays >= 99.7% on all five (99.69-99.86%), at clustering rates of
-    ///     56-81%, against 35-66% for single linkage at the same purity. At
-    ///     matched purity it clusters 15-40 points more spectra than Falcon
-    ///     0.1.3 on the large sets, with lower pair error.
+    ///     stays >= 99.7% on all five (99.69-99.85%), at clustering rates of
+    ///     56-82%; at purity >= 99.8% single linkage reaches 15-66%. At
+    ///     purity floors of 99.5% and 99.8% it clusters 8-44 points more spectra than Falcon
+    ///     0.1.3 on the four large sets, with lower pair error.
     ///   - no intensity transform, `top_n_peaks` 50, `min_peaks`/`min_mz_range`
     ///     confirmed to have zero measurable effect on purity or completeness for
     ///     this domain (identical outputs across every tested level) -- kept at the

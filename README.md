@@ -151,7 +151,7 @@ FilterMZ(101–1500 Da) → RemovePrecursor(±1.5 Da) → FilterIntensityRelativ
 ```
 
 **`SpectralExperiment::proteomics()`**
-Raises the minimum m/z to 200 Da to exclude low-mass immonium-ion noise common in peptide fragmentation, and removes common laboratory contaminants. Clusters by complete linkage on the graph similarities at `epsilon = 0.3` (every pair in a cluster reaches cosine 0.7), selected against MS-GF+ ground truth on PXD000561 and checked on four further datasets (purity 99.69–99.86%).
+Raises the minimum m/z to 200 Da to exclude low-mass immonium-ion noise common in peptide fragmentation, and removes common laboratory contaminants. Clusters by complete linkage on the graph similarities at `epsilon = 0.3` (every pair in a cluster reaches cosine 0.7), selected against MS-GF+ ground truth on PXD000561 and checked on four further datasets (purity 99.69–99.85%).
 ```
 FilterMZ(200–1500 Da) → RemovePrecursor(±1.5 Da) → RemoveCommonContaminants(20 ppm)
 → FilterIntensityRelative(1%) → KeepTopNPeaks(50) → MinNumberOfPeaks(5) → MinMZRangeFilter(250 Da)
