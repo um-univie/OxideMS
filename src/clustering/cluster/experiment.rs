@@ -107,6 +107,9 @@ pub struct SpectralExperiment {
     /// filtered spectra are only recorded while it is on. MS1 survey scans
     /// and MGF blocks without any peak line are never written.
     pub emit_unclustered: bool,
+    /// Version of the calling tool (e.g. the RedshiftMS CLI), written into
+    /// the cluster CSV header next to the OxideMS core version when set.
+    pub tool_version: Option<String>,
     /// Spectra removed during ingestion; only filled with `emit_unclustered`.
     pub filtered_metadata: Vec<SpectrumMetadata>,
     /// Low-mem spectra alone in their precursor window, which never reach a
@@ -1455,8 +1458,8 @@ impl SpectralExperiment {
         let mut writer = BufWriter::new(file);
         write!(
             writer,
-            "# RedshiftMS (OxideMS core v{}) {}\n# eps = {}\n# hash_len = {}\n# total_spectra_parsed = {}\n{RESULTS_CSV_COLUMNS}{}\n",
-            env!("CARGO_PKG_VERSION"),
+            "# RedshiftMS {}(OxideMS core v{}) {}\n# eps = {}\n# hash_len = {}\n# total_spectra_parsed = {}\n{RESULTS_CSV_COLUMNS}{}\n",
+            self.tool_version.as_deref().map(|v| format!("v{v} ")).unwrap_or_default(), env!("CARGO_PKG_VERSION"),
             if self.engine.exact { "(exact)" } else { "" },
             self.engine.epsilon,
             self.engine.hash_size(),
@@ -1631,8 +1634,8 @@ impl SpectralExperiment {
         let mut writer = BufWriter::new(file);
         write!(
             writer,
-            "# RedshiftMS (OxideMS core v{}) {}\n# eps = {}\n# hash_len = {}\n# total_spectra_parsed = {}\n{RESULTS_CSV_COLUMNS}{}\n",
-            env!("CARGO_PKG_VERSION"),
+            "# RedshiftMS {}(OxideMS core v{}) {}\n# eps = {}\n# hash_len = {}\n# total_spectra_parsed = {}\n{RESULTS_CSV_COLUMNS}{}\n",
+            self.tool_version.as_deref().map(|v| format!("v{v} ")).unwrap_or_default(), env!("CARGO_PKG_VERSION"),
             if self.engine.exact { "(exact)" } else { "" },
             self.engine.epsilon,
             self.engine.hash_size(),
@@ -1741,7 +1744,7 @@ impl SpectralExperiment {
         let mut file = std::fs::File::create(output_file_name)
             .unwrap_or_else(|e| panic!("cannot create output file {output_file_name:?}: {e}"));
         let mut writer = std::io::BufWriter::new(&mut file);
-        writer.write(format!("# RedshiftMS (OxideMS core v{}) {}\n# eps = {}\n# hash_len = {}\n# total_spectra_parsed = {}\n{RESULTS_CSV_COLUMNS}{}\n", env!("CARGO_PKG_VERSION"), if self.engine.exact {"(exact)"} else {""},  self.engine.epsilon, self.engine.hash_size(), self.total_spectra_ingested, self.representative_columns()).as_bytes())
+        writer.write(format!("# RedshiftMS {}(OxideMS core v{}) {}\n# eps = {}\n# hash_len = {}\n# total_spectra_parsed = {}\n{RESULTS_CSV_COLUMNS}{}\n", self.tool_version.as_deref().map(|v| format!("v{v} ")).unwrap_or_default(), env!("CARGO_PKG_VERSION"), if self.engine.exact {"(exact)"} else {""},  self.engine.epsilon, self.engine.hash_size(), self.total_spectra_ingested, self.representative_columns()).as_bytes())
             .unwrap_or_else(|e| panic!("failed writing header to {output_file_name:?}: {e}"));
         let mut counter = 0;
         let mut position = 0;

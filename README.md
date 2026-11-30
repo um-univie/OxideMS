@@ -223,7 +223,7 @@ The output CSV contains one row per clustered spectrum with columns: `identifier
 3. **DBSCAN** — standard density-based clustering with configurable `epsilon` (cosine distance threshold) and `min_neighbors`.
    With `min_neighbors = 2` this links a whole chain of spectra through pairs above the threshold (single linkage). Set `engine.complete_linkage` to split each cluster by complete-linkage agglomerative clustering on the exact cosine, so every pair in a cluster reaches the threshold.
 
-4. **Post-hoc refinement** — after DBSCAN, clusters whose precursor m/z span exceeds the engine tolerance are split using agglomerative hierarchical clustering, reducing false positives.
+4. **Post-hoc refinement** — after DBSCAN, each cluster is split by complete-linkage agglomerative clustering on precursor m/z, so the m/z span of every cluster stays within the engine tolerance (the same rule as Falcon's post-processing). Members only connected through a spectrum on the other side of a split become separate clusters.
 
 ### Engine configuration
 
