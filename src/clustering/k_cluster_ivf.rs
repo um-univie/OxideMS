@@ -1141,11 +1141,14 @@ pub fn windowed_mass_edges_with(
     }
 
     // Blocks already run one per rayon task, so a matmul that also spreads
-    // itself across the pool just fights its siblings for the same threads.
-    // The exception is having too few blocks to fill the pool -- one large
-    // dense partition can be a handful of blocks on a many-core machine, and
-    // there a sequential matmul would leave most cores idle.
-    let inner_par = if num_blocks >= rayon::current_num_threads() {
+    // itself across the pool just fights its siblings for the same threads:
+    // a block is at most a few hundred rows, and a parallel product that
+    // small spends most of its time packing operands and synchronising
+    // (measured on PXD000561: one 9,000-spectrum partition took 27 s, and
+    // operand packing cost twice the arithmetic). Partitions also run
+    // concurrently, so the pool is filled across them. Only a partition of a
+    // couple of blocks still splits its product.
+    let inner_par = if num_blocks > 2 {
         faer::Par::Seq
     } else {
         faer::Par::rayon(0)
