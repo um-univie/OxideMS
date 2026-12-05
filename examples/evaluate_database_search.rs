@@ -11,14 +11,14 @@
 use oxidane::molecular_formula::MolecularFormula;
 use oxidane::molecule::base::MoleculeCore;
 use oxidane::molecule::molecular_graph::MolecularGraph;
-use oxidems::sirius::fingerprint::{
+use oxidems::annotation::fingerprint::{
     BinaryFingerprint, CandidateScore, DatasetManifest, FingerprintDictionary,
     FingerprintPredictor, FingerprintSearcher, MACCS_BITS, PredictedFingerprint, SampleContext,
     Split, SplitRatios, StructureCandidate, StructureDatabase, TOTAL_BITS, TreeFeatureExtractor,
     apply_platt, assign_split, spectrum_key, structure_key,
 };
-use oxidems::sirius::{
-    Adduct, ChemicalRules, Formula, FragmentationTreeBuilder, SiriusClusteringWorkflow,
+use oxidems::annotation::{
+    Adduct, ChemicalRules, ClusterAnnotationWorkflow, Formula, FragmentationTreeBuilder,
     TreeSolverConfig,
 };
 use oxidems::spectrum::Peak;
@@ -771,7 +771,7 @@ fn main() {
     let mut build_manifest_out: Option<String> = None;
     let mut diagnose: Option<String> = None;
     let mut use_platt = false;
-    // Matches SiriusWorkflowConfig's default, which is what training uses.
+    // Matches AnnotationWorkflowConfig's default, which is what training uses.
     let mut max_peaks = 30usize;
     // Matches FingerprintSearcher's default.
     let mut score_mode = "modplatt".to_string();
@@ -949,7 +949,7 @@ fn main() {
     // Peak preprocessing is a property of the pipeline, not of this benchmark: the
     // model was fitted on trees built this way, so scoring has to build them the same
     // way. `max_peaks_per_tree` is the one knob, and it is shared.
-    let mut workflow = SiriusClusteringWorkflow::default();
+    let mut workflow = ClusterAnnotationWorkflow::default();
     workflow.config.max_peaks_per_tree = max_peaks;
     println!("  Peak preprocessing: shared with training, max_peaks_per_tree = {max_peaks}.");
 

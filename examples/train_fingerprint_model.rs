@@ -19,14 +19,14 @@
 //!   --output <PATH>     Output model path (default: models/sirius_fingerprints.oxfp)
 //! ```
 
-use oxidems::sirius::fingerprint::{
+use oxidems::annotation::fingerprint::{
     BinaryFingerprint, DatasetManifest, FingerprintDictionary, FingerprintPredictor,
     FingerprintSearcher, MORGAN_OVERFLOW_SLOTS, MorganVocabulary, Split, SplitRatios, TOTAL_BITS,
     TOTAL_FEATURES, TrainingConfig, TrainingSample, TreeFeatureExtractor, assign_split,
     morgan_identifiers, spectrum_key, structure_key, train,
 };
-use oxidems::sirius::{
-    Adduct, ChemicalRules, Formula, FragmentationTreeBuilder, SiriusClusteringWorkflow,
+use oxidems::annotation::{
+    Adduct, ChemicalRules, ClusterAnnotationWorkflow, Formula, FragmentationTreeBuilder,
     TreeSolverConfig,
 };
 use oxidems::spectrum::Peak;
@@ -306,7 +306,7 @@ fn main() {
     );
     let t_feat = Instant::now();
 
-    let workflow = SiriusClusteringWorkflow::default();
+    let workflow = ClusterAnnotationWorkflow::default();
 
     struct RawSample {
         formula_str: String,
@@ -467,7 +467,7 @@ fn main() {
     );
 
     let t_train = Instant::now();
-    let history = oxidems::sirius::fingerprint::training::train_with_val_set(
+    let history = oxidems::annotation::fingerprint::training::train_with_val_set(
         &mut predictor,
         &train_samples,
         &val_samples,

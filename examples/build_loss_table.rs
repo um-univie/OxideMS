@@ -20,8 +20,8 @@
 //! Usage:
 //!   build_loss_table <gnps.mgf> [--limit N] [--ppm P] [--max-peaks M] [--split tuning|holdout] [--out DIR]
 
+use oxidems::annotation::{Adduct, ChemicalRules, Formula, SpectrumAnnotator};
 use oxidems::io::mgf::MgfParser;
-use oxidems::sirius::{Adduct, ChemicalRules, Formula, SpectrumAnnotator};
 use oxidems::spectrum::Peak;
 use oxidems::workflow::MassTolerance;
 use rayon::prelude::*;

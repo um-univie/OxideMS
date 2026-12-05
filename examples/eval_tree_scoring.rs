@@ -16,16 +16,16 @@
 //! The candidate alphabet is CHNOPS+FClBr for every spectrum. `--oracle-alphabet`
 //! restores the old true-formula-derived tiering for reproducing old numbers only.
 
-use oxidems::io::mgf::MgfParser;
-use oxidems::sirius::rules::LossGate;
-use oxidems::sirius::solver::ScoringModel;
-use oxidems::sirius::workflow::{
-    DeisotopeMode, PeakPreprocessing, SiriusClusteringWorkflow, SiriusWorkflowConfig,
+use oxidems::annotation::rules::LossGate;
+use oxidems::annotation::solver::ScoringModel;
+use oxidems::annotation::workflow::{
+    AnnotationWorkflowConfig, ClusterAnnotationWorkflow, DeisotopeMode, PeakPreprocessing,
 };
-use oxidems::sirius::{
+use oxidems::annotation::{
     Adduct, ChemicalRules, Formula, FormulaGenerator, FragmentationTreeBuilder, SolverKind,
     TreeSolverConfig,
 };
+use oxidems::io::mgf::MgfParser;
 use oxidems::spectrum::Peak;
 use oxidems::workflow::MassTolerance;
 use rayon::prelude::*;
@@ -285,7 +285,7 @@ fn main() {
             }
             // Which preprocessing pipeline builds the peak list. `harness` is what
             // every formula-ID number in this document was measured through;
-            // `library-*` is `SiriusWorkflowConfig::preprocess_peaks_for_tree`, the
+            // `library-*` is `AnnotationWorkflowConfig::preprocess_peaks_for_tree`, the
             // path `evaluate_casmi` and the production workflow actually use. They
             // have never been compared.
             "--preprocess" => {
@@ -416,12 +416,12 @@ fn main() {
                     "--preprocess must be harness|library-simple|library|library-legacy|library-nodeiso (got {other})"
                 ),
             };
-            let mut cfg = SiriusWorkflowConfig::default();
+            let mut cfg = AnnotationWorkflowConfig::default();
             cfg.max_peaks_per_tree = max_peaks;
             cfg.tolerance = tolerance;
             cfg.deisotope = mode;
             cfg.peak_preprocessing = pp;
-            let wf = SiriusClusteringWorkflow::new(cfg);
+            let wf = ClusterAnnotationWorkflow::new(cfg);
             match wf.preprocess_peaks_for_tree(
                 rec.peaks(),
                 precursor_mz,

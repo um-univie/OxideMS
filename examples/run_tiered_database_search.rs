@@ -6,12 +6,12 @@
 //! 3. CANOPUS ClassyFire chemical taxonomy prediction
 //! 4. Backward structure score feedback boosting the authentic formula to Rank #1
 
-use oxidems::io::mgf::MgfParser;
-use oxidems::sirius::Adduct;
-use oxidems::sirius::fingerprint::{DatabaseScope, FingerprintPredictor, StructureDatabase};
-use oxidems::sirius::workflow::{
-    AdductSearchStrategy, SiriusClusteringWorkflow, SiriusWorkflowConfig, WorkflowPreset,
+use oxidems::annotation::Adduct;
+use oxidems::annotation::fingerprint::{DatabaseScope, FingerprintPredictor, StructureDatabase};
+use oxidems::annotation::workflow::{
+    AdductSearchStrategy, AnnotationWorkflowConfig, ClusterAnnotationWorkflow, WorkflowPreset,
 };
+use oxidems::io::mgf::MgfParser;
 use oxidems::workflow::MassTolerance;
 use rayon::prelude::*;
 use std::path::Path;
@@ -87,7 +87,7 @@ fn main() {
     );
 
     // 3. Configure Positive and Negative Mode Workflows (Reused across Rayon threads)
-    let pos_config = SiriusWorkflowConfig {
+    let pos_config = AnnotationWorkflowConfig {
         preset: WorkflowPreset::Metabolomics,
         tolerance: MassTolerance::Ppm(15.0),
         top_k_candidates: 3,
@@ -106,12 +106,12 @@ fn main() {
     neg_config.adduct = Adduct::deprotonated();
     neg_config.adduct_search_strategy = AdductSearchStrategy::Single(Adduct::deprotonated());
 
-    let pos_workflow = SiriusClusteringWorkflow::new(pos_config)
+    let pos_workflow = ClusterAnnotationWorkflow::new(pos_config)
         .with_fingerprint_predictor(predictor.clone())
         .with_structure_database(db.clone())
         .with_compound_classification(true);
 
-    let neg_workflow = SiriusClusteringWorkflow::new(neg_config)
+    let neg_workflow = ClusterAnnotationWorkflow::new(neg_config)
         .with_fingerprint_predictor(predictor.clone())
         .with_structure_database(db.clone())
         .with_compound_classification(true);

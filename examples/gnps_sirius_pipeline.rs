@@ -6,13 +6,13 @@
 //! 2. 2,214-bit CSI:FingerID Molecular Fingerprint Prediction
 //! 3. CANOPUS Hierarchical ClassyFire Chemical Taxonomy Classification (Kingdom -> Superclass -> Class -> Subclass)
 
-use oxidems::io::mgf::MgfParser;
-use oxidems::sirius::Adduct;
-use oxidems::sirius::canopus::CanopusClassifier;
-use oxidems::sirius::fingerprint::FingerprintPredictor;
-use oxidems::sirius::workflow::{
-    AdductSearchStrategy, SiriusClusteringWorkflow, SiriusWorkflowConfig, WorkflowPreset,
+use oxidems::annotation::Adduct;
+use oxidems::annotation::compound_class::CompoundClassifier;
+use oxidems::annotation::fingerprint::FingerprintPredictor;
+use oxidems::annotation::workflow::{
+    AdductSearchStrategy, AnnotationWorkflowConfig, ClusterAnnotationWorkflow, WorkflowPreset,
 };
+use oxidems::io::mgf::MgfParser;
 use oxidems::workflow::MassTolerance;
 use std::time::Instant;
 
@@ -44,7 +44,7 @@ fn main() {
     println!("  Parsed {} GNPS reference spectra", records.len());
 
     // Configure the integrated Sirius pipeline with fingerprint prediction and CANOPUS classification
-    let mut workflow_config = SiriusWorkflowConfig {
+    let mut workflow_config = AnnotationWorkflowConfig {
         preset: WorkflowPreset::Metabolomics,
         tolerance: MassTolerance::Ppm(15.0),
         top_k_candidates: 3,
@@ -57,7 +57,7 @@ fn main() {
         ..Default::default()
     };
 
-    let workflow = SiriusClusteringWorkflow::new(workflow_config.clone())
+    let workflow = ClusterAnnotationWorkflow::new(workflow_config.clone())
         .with_fingerprint_predictor(predictor)
         .with_compound_classification(true);
 

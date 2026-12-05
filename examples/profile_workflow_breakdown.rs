@@ -1,5 +1,5 @@
+use oxidems::annotation::*;
 use oxidems::clustering::cluster::experiment::SpectralExperiment;
-use oxidems::sirius::*;
 use oxidems::workflow::MassTolerance;
 use std::time::Instant;
 
@@ -54,7 +54,7 @@ fn main() {
     );
 
     // 4. Candidate Formula Gen & Tree Solving per Cluster
-    let workflow = SiriusClusteringWorkflow::new(SiriusWorkflowConfig::default());
+    let workflow = ClusterAnnotationWorkflow::new(AnnotationWorkflowConfig::default());
     let mut total_candidate_count = 0usize;
     let mut gen_time_total = 0.0;
     let mut tree_time_total = 0.0;

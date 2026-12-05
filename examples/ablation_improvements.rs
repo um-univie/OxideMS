@@ -3,14 +3,14 @@
 //! Measures Top-1/3/5 accuracy, mean score gap, explained intensity, and timing
 //! for the GNPS eval-100 reference spectra.
 
+use oxidems::annotation::adduct::Adduct;
+use oxidems::annotation::formula::Formula;
+use oxidems::annotation::generator::FormulaGenerator;
+use oxidems::annotation::rules::ChemicalRules;
+use oxidems::annotation::scoring::FormulaScorer;
+use oxidems::annotation::solver::{FragmentationTreeBuilder, TreeSolverConfig};
+use oxidems::annotation::tree::FragmentationTree;
 use oxidems::io::mgf::MgfParser;
-use oxidems::sirius::adduct::Adduct;
-use oxidems::sirius::formula::Formula;
-use oxidems::sirius::generator::FormulaGenerator;
-use oxidems::sirius::rules::ChemicalRules;
-use oxidems::sirius::scoring::FormulaScorer;
-use oxidems::sirius::solver::{FragmentationTreeBuilder, TreeSolverConfig};
-use oxidems::sirius::tree::FragmentationTree;
 use oxidems::spectrum::Peak;
 use oxidems::workflow::MassTolerance;
 use std::collections::HashMap;

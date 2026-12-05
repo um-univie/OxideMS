@@ -11,14 +11,14 @@
 //! 6. Exports candidate annotations, feature quantities, and a run manifest.
 //! Chemical classification is disabled; scores are not calibrated probabilities.
 
-use oxidems::feature_extraction::{FeatureFinder, FeatureFinderConfig, Ms1Run};
-use oxidems::io::mzml::MzmlParser;
-use oxidems::sirius::Adduct;
-use oxidems::sirius::fingerprint::{FingerprintPredictor, StructureDatabase};
-use oxidems::sirius::workflow::{
-    AdductSearchStrategy, AnnotationProfile, SiriusClusteringWorkflow, SiriusWorkflowConfig,
+use oxidems::annotation::Adduct;
+use oxidems::annotation::fingerprint::{FingerprintPredictor, StructureDatabase};
+use oxidems::annotation::workflow::{
+    AdductSearchStrategy, AnnotationProfile, AnnotationWorkflowConfig, ClusterAnnotationWorkflow,
     WorkflowPreset,
 };
+use oxidems::feature_extraction::{FeatureFinder, FeatureFinderConfig, Ms1Run};
+use oxidems::io::mzml::MzmlParser;
 use oxidems::spectrum::{MassSpectralRecord, Peak};
 use oxidems::workflow::MassTolerance;
 
@@ -280,16 +280,16 @@ fn main() {
     );
 
     // 5. Configure SIRIUS Workflow
-    let workflow_config = SiriusWorkflowConfig {
+    let workflow_config = AnnotationWorkflowConfig {
         adduct_search_strategy: if profile == AnnotationProfile::AccurateV1 {
             AdductSearchStrategy::AutoPositive
         } else {
             AdductSearchStrategy::TwoTierPositive
         },
-        ..SiriusWorkflowConfig::for_profile(profile)
+        ..AnnotationWorkflowConfig::for_profile(profile)
     };
 
-    let mut workflow = SiriusClusteringWorkflow::new(workflow_config);
+    let mut workflow = ClusterAnnotationWorkflow::new(workflow_config);
     if let Some(p) = predictor {
         workflow = workflow.with_fingerprint_predictor(p);
     }
@@ -298,7 +298,7 @@ fn main() {
     }
     // The current taxonomy implementation is a heuristic, not a trained CANOPUS model.
     workflow = workflow.with_compound_classification(false);
-    let mut negative = SiriusClusteringWorkflow::new(SiriusWorkflowConfig {
+    let mut negative = ClusterAnnotationWorkflow::new(AnnotationWorkflowConfig {
         enable_fingerprint_prediction: false,
         adduct_search_strategy: if profile == AnnotationProfile::AccurateV1 {
             AdductSearchStrategy::AutoNegative
@@ -425,7 +425,7 @@ fn main() {
                 if let Some(top) = ann.top_candidate() {
                     if dgat_checkpoint.is_some() && !top.tree.edges.is_empty() {
                         if let Some(ref db) = active_workflow.structure_database {
-                            let (nodes, edges, edge_feats) = oxidems::sirius::fingerprint::features::tree_graph(&top.tree, record.get_charge());
+                            let (nodes, edges, edge_feats) = oxidems::annotation::fingerprint::features::tree_graph(&top.tree, record.get_charge());
                             let candidates: Vec<_> = db.get_candidates_for_context(&top.formula, active_workflow.config.sample_context)
                                 .iter().map(|c| serde_json::json!({"name": c.name, "smiles": c.smiles, "inchi_key": c.inchi_key})).collect();
                             dgat_requests.lock().unwrap().push(serde_json::json!({"id": feat.id,

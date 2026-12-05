@@ -6,7 +6,7 @@ use super::formula::Formula;
 /// and the default profile installs none; loss plausibility is carried entirely by
 /// the four loss scorers (`FreeRadicalEdgeScorer`, `DBELossScorer`,
 /// `PureCarbonNitrogenLossScorer`, `StrangeElementLossScorer`) plus
-/// `LossSizeScorer`, all of which `sirius_scoring::edge_score` already has. Our
+/// `LossSizeScorer`, all of which `tree_scoring::edge_score` already has. Our
 /// gate is therefore an *extra* filter, and round 24 measured what it costs: 6.2 %
 /// of the loss edges SIRIUS actually uses cannot exist in our graph, and the
 /// spectra that touches have a loss-edge Jaccard of 0.387 against 0.636 for the
@@ -406,7 +406,7 @@ impl ChemicalRules {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::sirius::element::{ALL_ELEMENTS, ELEMENT_MASSES, ELEMENT_VALENCES};
+    use crate::annotation::element::{ALL_ELEMENTS, ELEMENT_MASSES, ELEMENT_VALENCES};
     use std::str::FromStr;
 
     /// The three losses round 24 caught the legacy whitelist rejecting, each of
@@ -453,7 +453,7 @@ mod tests {
     }
 
     /// `LossGate::None` is SIRIUS's behaviour: no gate at all beyond a non-empty
-    /// loss, with plausibility left to `sirius_scoring::edge_score`.
+    /// loss, with plausibility left to `tree_scoring::edge_score`.
     #[test]
     fn none_loss_gate_admits_anything_with_atoms() {
         let none = ChemicalRules {

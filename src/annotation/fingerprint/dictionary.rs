@@ -17,7 +17,7 @@
 //! using the `oxidane` crate's fingerprint module at training time. At inference,
 //! only the predicted probabilities and the bit layout are needed.
 
-use crate::sirius::formula::Formula;
+use crate::annotation::formula::Formula;
 use oxidane::molecule::fingerprint::{circular_fingerprint, maccs_keys};
 use oxidane::molecule::molecular_graph::MolecularGraph;
 use std::collections::HashMap;

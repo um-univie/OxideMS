@@ -83,13 +83,15 @@ matrixmultiply = "0.3"
 pprof = { version = "0.15.0", features = ["flamegraph"] }
 
 [features]
-default = ["sirius"]
-# SIRIUS-style annotation (fragmentation trees, fingerprint prediction). Pulls
-# in candle, good_lp and the oxidane crate; clustering-only users such
-# as RedshiftMS disable it. Includes the files ported from SIRIUS, which are
+default = ["annotation"]
+# Compound annotation (fragmentation trees, fingerprint prediction, compound
+# classes). Pulls in candle, good_lp and the oxidane crate; clustering-only users
+# such as RedshiftMS disable it. Includes the files ported from SIRIUS, which are
 # LGPL-3.0-or-later (see ATTRIBUTION.md); without this feature the build is
 # MIT only.
-sirius = ["dep:candle-core", "dep:candle-nn", "dep:good_lp", "dep:oxidane"]
+annotation = ["dep:candle-core", "dep:candle-nn", "dep:good_lp", "dep:oxidane"]
+# Deprecated name of `annotation`, kept for 0.2 users; will be removed.
+sirius = ["annotation"]
 gpu = ["dep:wgpu", "dep:pollster"]
 # The `oxidems` command-line tool (src/bin/oxidems.rs).
 cli = ["dep:clap"]
@@ -135,148 +137,148 @@ harness = false
 
 [[example]]
 name = "ablation_improvements"
-required-features = ["sirius"]
+required-features = ["annotation"]
 
 [[example]]
 name = "analyze_pubchem_false_positives"
-required-features = ["sirius"]
+required-features = ["annotation"]
 
 [[example]]
 name = "annotate_features_with_sirius"
-required-features = ["sirius"]
+required-features = ["annotation"]
 
 [[example]]
 name = "build_casmi_exclusion"
-required-features = ["sirius"]
+required-features = ["annotation"]
 
 [[example]]
 name = "build_loss_table"
-required-features = ["sirius"]
+required-features = ["annotation"]
 
 [[example]]
 name = "build_preindexed_database"
-required-features = ["sirius"]
+required-features = ["annotation"]
 
 [[example]]
 name = "compare_standards_oracle"
-required-features = ["sirius"]
+required-features = ["annotation"]
 
 [[example]]
 name = "compare_trees_sirius"
-required-features = ["sirius"]
+required-features = ["annotation"]
 
 [[example]]
 name = "compare_with_sirius6_gnps"
-required-features = ["sirius"]
+required-features = ["annotation"]
 
 [[example]]
 name = "curator_peak_ladder"
-required-features = ["sirius"]
+required-features = ["annotation"]
 
 [[example]]
 name = "db_stats"
-required-features = ["sirius"]
+required-features = ["annotation"]
 
 [[example]]
 name = "diagnose_failures"
-required-features = ["sirius"]
+required-features = ["annotation"]
 
 [[example]]
 name = "diagnose_gnps_ablation"
-required-features = ["sirius"]
+required-features = ["annotation"]
 
 [[example]]
 name = "diagnose_trees"
-required-features = ["sirius"]
+required-features = ["annotation"]
 
 [[example]]
 name = "eval_tree_scoring"
-required-features = ["sirius"]
+required-features = ["annotation"]
 
 [[example]]
 name = "evaluate_ablation_matrix"
-required-features = ["sirius"]
+required-features = ["annotation"]
 
 [[example]]
 name = "evaluate_casmi"
-required-features = ["sirius"]
+required-features = ["annotation"]
 
 [[example]]
 name = "evaluate_database_search"
-required-features = ["sirius"]
+required-features = ["annotation"]
 
 [[example]]
 name = "evaluate_pipeline_profiles"
-required-features = ["sirius"]
+required-features = ["annotation"]
 
 [[example]]
 name = "evaluate_real_metabolomics"
-required-features = ["sirius"]
+required-features = ["annotation"]
 
 [[example]]
 name = "evaluate_with_ms1_isotopes"
-required-features = ["sirius"]
+required-features = ["annotation"]
 
 [[example]]
 name = "export_training_data"
-required-features = ["sirius"]
+required-features = ["annotation"]
 
 [[example]]
 name = "fragment_precision"
-required-features = ["sirius"]
+required-features = ["annotation"]
 
 [[example]]
 name = "gnps_parallel_scale"
-required-features = ["sirius"]
+required-features = ["annotation"]
 
 [[example]]
 name = "gnps_scaling_curves"
-required-features = ["sirius"]
+required-features = ["annotation"]
 
 [[example]]
 name = "gnps_sirius_benchmark"
-required-features = ["sirius"]
+required-features = ["annotation"]
 
 [[example]]
 name = "gnps_sirius_pipeline"
-required-features = ["sirius"]
+required-features = ["annotation"]
 
 [[example]]
 name = "ilp_vs_dagdp"
-required-features = ["sirius"]
+required-features = ["annotation"]
 
 [[example]]
 name = "peak_budget_audit"
-required-features = ["sirius"]
+required-features = ["annotation"]
 
 [[example]]
 name = "preproc_audit"
-required-features = ["sirius"]
+required-features = ["annotation"]
 
 [[example]]
 name = "profile_sirius_hotspots"
-required-features = ["sirius"]
+required-features = ["annotation"]
 
 [[example]]
 name = "profile_workflow_breakdown"
-required-features = ["sirius"]
+required-features = ["annotation"]
 
 [[example]]
 name = "run_mzml_sirius_workflow"
-required-features = ["sirius"]
+required-features = ["annotation"]
 
 [[example]]
 name = "run_tiered_database_search"
-required-features = ["sirius"]
+required-features = ["annotation"]
 
 [[example]]
 name = "score_sirius_tree"
-required-features = ["sirius"]
+required-features = ["annotation"]
 
 [[example]]
 name = "test_fingerprint_hypotheses"
-required-features = ["sirius"]
+required-features = ["annotation"]
 
 [[example]]
 name = "train_fingerprint_model"
-required-features = ["sirius"]
+required-features = ["annotation"]

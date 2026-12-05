@@ -28,7 +28,7 @@ publication/
 /presentation/
 
 # Local research scripts and notes are not versioned, except the generator
-# of src/sirius/sirius_scoring_tables.rs.
+# of src/annotation/tree_scoring_tables.rs.
 .venv-ml/
 scratch/**
 !scratch/gen_sirius_scoring.py

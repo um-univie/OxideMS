@@ -1,5 +1,5 @@
+use oxidems::annotation::*;
 use oxidems::io::mgf::MgfParser;
-use oxidems::sirius::*;
 use oxidems::spectrum::Peak;
 use oxidems::workflow::MassTolerance;
 use rayon::prelude::*;

@@ -1,4 +1,4 @@
-use oxidems::sirius::*;
+use oxidems::annotation::*;
 use oxidems::workflow::MassTolerance;
 use std::time::Instant;
 
@@ -15,7 +15,7 @@ fn main() {
 
     println!("Target mzML File: {}", mzml_path);
 
-    let config = SiriusWorkflowConfig {
+    let config = AnnotationWorkflowConfig {
         preset: WorkflowPreset::Metabolomics,
         tolerance: MassTolerance::Ppm(15.0),
         adduct: Adduct::protonated(),
@@ -34,7 +34,7 @@ fn main() {
         ..Default::default()
     };
 
-    let workflow = SiriusClusteringWorkflow::new(config);
+    let workflow = ClusterAnnotationWorkflow::new(config);
 
     println!("Executing end-to-end DBSCAN clustering + SIRIUS formula annotation...");
     let t0 = Instant::now();
