@@ -50,7 +50,7 @@ wgpu = {version="29.0.1", optional = true}
 pollster = {version="0.4.0", optional = true}
 rkyv = "0.8.16"
 libdeflater = "1.25.2"
-oxidane = { path = "../oxidane", default-features = false, optional = true }
+oxidane = { version = "0.4.0", default-features = false, optional = true }
 candle-core = { version = "0.11.0", optional = true }
 candle-nn = { version = "0.11.0", optional = true }
 serde = { version = "1.0.229", features = ["derive"] }
@@ -77,7 +77,7 @@ pprof = { version = "0.15.0", features = ["flamegraph"] }
 [features]
 default = ["sirius"]
 # SIRIUS-style annotation (fragmentation trees, fingerprint prediction). Pulls
-# in candle, good_lp and the sibling oxidane crate; clustering-only users such
+# in candle, good_lp and the oxidane crate; clustering-only users such
 # as RedshiftMS disable it. Includes the files ported from SIRIUS, which are
 # LGPL-3.0-or-later (see ATTRIBUTION.md); without this feature the build is
 # MIT only.
