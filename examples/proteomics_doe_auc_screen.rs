@@ -29,8 +29,8 @@ use oxidems_lib::clustering::cluster::experiment::SpectralExperiment;
 use oxidems_lib::clustering::cluster::flat_clusters::FlatClusters;
 use oxidems_lib::spectrum::MSNSpectrum;
 use oxidems_lib::workflow::{
-    FilterIntensityRelative, KeepTopNPeaks, LogTransformIntensity, MassTolerance,
-    MinMZRangeFilter, MinNumberOfPeaks, SquareRootTransformIntensity,
+    FilterIntensityRelative, KeepTopNPeaks, LogTransformIntensity, MassTolerance, MinMZRangeFilter,
+    MinNumberOfPeaks, SquareRootTransformIntensity,
 };
 use std::collections::HashMap;
 use std::fs::File;
@@ -135,13 +135,14 @@ fn load_ground_truth(path: &str) -> HashMap<(String, usize), String> {
     map
 }
 
-fn ingest_outer(
-    data_path: &str,
-    combo: &OuterCombo,
-) -> (SpectralExperiment, Vec<MSNSpectrum>) {
+fn ingest_outer(data_path: &str, combo: &OuterCombo) -> (SpectralExperiment, Vec<MSNSpectrum>) {
     let mut experiment = SpectralExperiment::proteomics();
-    experiment.workflow.remove_operation::<SquareRootTransformIntensity>();
-    experiment.workflow.remove_operation::<LogTransformIntensity>();
+    experiment
+        .workflow
+        .remove_operation::<SquareRootTransformIntensity>();
+    experiment
+        .workflow
+        .remove_operation::<LogTransformIntensity>();
     if combo.transform == Transform::Sqrt {
         experiment
             .workflow
@@ -312,7 +313,11 @@ fn main() {
                     println!(
                         "{},{},{},{},{},{},{},{},{},{:.6},{},{:.6},{},{:.2}",
                         dataset,
-                        if outer.transform == Transform::Sqrt { "sqrt" } else { "none" },
+                        if outer.transform == Transform::Sqrt {
+                            "sqrt"
+                        } else {
+                            "none"
+                        },
                         outer.top_n_peaks,
                         outer.min_peaks,
                         outer.min_mz_range,

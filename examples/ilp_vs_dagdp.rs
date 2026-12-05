@@ -57,7 +57,11 @@ fn build_ground_truth() -> HashMap<&'static str, (&'static str, &'static str)> {
 }
 
 fn clean_spectrum(peaks: &[Peak], precursor_mz: f64, max_peaks: usize) -> Vec<Peak> {
-    let max_int = peaks.iter().map(|p| p.intensity).fold(0.0f32, f32::max).max(1e-6);
+    let max_int = peaks
+        .iter()
+        .map(|p| p.intensity)
+        .fold(0.0f32, f32::max)
+        .max(1e-6);
     let mut clean: Vec<Peak> = peaks
         .iter()
         .filter(|p| (p.intensity / max_int) >= 0.005)
@@ -77,7 +81,9 @@ fn main() {
 
     let ground_truth = build_ground_truth();
     let mut parser = MgfParser::default();
-    let records = parser.parse_file("test_files/gnps_eval_100.mgf").expect("Parse MGF");
+    let records = parser
+        .parse_file("test_files/gnps_eval_100.mgf")
+        .expect("Parse MGF");
 
     let gen_chnops = FormulaGenerator::chnops();
     let tolerance = MassTolerance::Ppm(15.0);
@@ -88,8 +94,10 @@ fn main() {
     let mut would_rescue_with_better_tree = 0;
     let mut tree_score_deltas = Vec::new();
 
-    println!("{:<25} | {:<14} | {:<14} | Rank | CorrectTree | WrongTree | Delta | Verdict",
-        "Compound", "True", "Wrong #1");
+    println!(
+        "{:<25} | {:<14} | {:<14} | Rank | CorrectTree | WrongTree | Delta | Verdict",
+        "Compound", "True", "Wrong #1"
+    );
     println!("{}", "-".repeat(130));
 
     for record in &records {
@@ -97,9 +105,7 @@ fn main() {
             Some(n) => n,
             None => continue,
         };
-        let base_name = raw_name
-            .trim_end_matches(" M+H")
-            .trim_end_matches(" M-H");
+        let base_name = raw_name.trim_end_matches(" M+H").trim_end_matches(" M-H");
 
         let (formula_str, ionmode) = match ground_truth.get(base_name) {
             Some(x) => *x,
@@ -111,7 +117,10 @@ fn main() {
             Err(_) => continue,
         };
 
-        let pepmass: f64 = match record.get_metadata("PEPMASS").and_then(|s| s.split_whitespace().next()?.parse().ok()) {
+        let pepmass: f64 = match record
+            .get_metadata("PEPMASS")
+            .and_then(|s| s.split_whitespace().next()?.parse().ok())
+        {
             Some(m) => m,
             None => continue,
         };
@@ -147,13 +156,20 @@ fn main() {
 
         // Build trees for ALL candidates
         let scored_trees = tree_builder.build_trees_for_candidates_with_adduct(
-            &candidate_precursors, pepmass, &clean_peaks, &adduct,
+            &candidate_precursors,
+            pepmass,
+            &clean_peaks,
+            &adduct,
         );
 
         let mut ranked: Vec<(Formula, FragmentationTree)> = scored_trees;
         ranked.sort_by(|a, b| b.1.total_score.total_cmp(&a.1.total_score));
 
-        let rank = ranked.iter().position(|(f, _)| *f == true_formula).map(|p| p + 1).unwrap_or(999);
+        let rank = ranked
+            .iter()
+            .position(|(f, _)| *f == true_formula)
+            .map(|p| p + 1)
+            .unwrap_or(999);
         if rank == 1 {
             continue; // Already correct
         }
@@ -163,7 +179,8 @@ fn main() {
         let wrong_f = ranked[0].0;
         let wrong_tree_score = ranked[0].1.total_score;
 
-        let correct_tree_score = ranked.iter()
+        let correct_tree_score = ranked
+            .iter()
             .find(|(f, _)| *f == true_formula)
             .map(|(_, t)| t.total_score)
             .unwrap_or(0.0);
@@ -182,7 +199,8 @@ fn main() {
         // The only improvement ILP could give is resolving per-peak conflicts differently.
         // Let's check: how many peaks have multiple candidate formula vertices?
 
-        let correct_tree = ranked.iter()
+        let correct_tree = ranked
+            .iter()
             .find(|(f, _)| *f == true_formula)
             .map(|(_, t)| t);
         let wrong_tree = &ranked[0].1;
@@ -199,7 +217,8 @@ fn main() {
             "LARGE gap (scoring issue, not tree optimality)"
         };
 
-        println!("{:<25} | {:<14} | {:<14} | #{:<3} | {:>11.2} | {:>9.2} | {:>+6.2} | {}",
+        println!(
+            "{:<25} | {:<14} | {:<14} | #{:<3} | {:>11.2} | {:>9.2} | {:>+6.2} | {}",
             &base_name[..base_name.len().min(25)],
             true_formula,
             wrong_f,
@@ -213,8 +232,14 @@ fn main() {
 
     println!("\n{}", "=".repeat(130));
     println!("\n  SUMMARY:");
-    println!("    Total Oracle=YES failures (correct formula available but not #1): {}", total_oracle_yes_failures);
-    println!("    Cases where score gap < 2.0 (ILP might rescue):                  {}", would_rescue_with_better_tree);
+    println!(
+        "    Total Oracle=YES failures (correct formula available but not #1): {}",
+        total_oracle_yes_failures
+    );
+    println!(
+        "    Cases where score gap < 2.0 (ILP might rescue):                  {}",
+        would_rescue_with_better_tree
+    );
     println!();
 
     if !tree_score_deltas.is_empty() {
@@ -231,11 +256,35 @@ fn main() {
         println!("      Max:    {:>+8.2}", max);
         println!();
         println!("    Distribution:");
-        println!("      gap < 1.0 :  {} cases", tree_score_deltas.iter().filter(|d| **d < 1.0).count());
-        println!("      1.0-5.0 :    {} cases", tree_score_deltas.iter().filter(|d| **d >= 1.0 && **d < 5.0).count());
-        println!("      5.0-20.0 :   {} cases", tree_score_deltas.iter().filter(|d| **d >= 5.0 && **d < 20.0).count());
-        println!("      20.0-50.0 :  {} cases", tree_score_deltas.iter().filter(|d| **d >= 20.0 && **d < 50.0).count());
-        println!("      > 50.0 :     {} cases", tree_score_deltas.iter().filter(|d| **d >= 50.0).count());
+        println!(
+            "      gap < 1.0 :  {} cases",
+            tree_score_deltas.iter().filter(|d| **d < 1.0).count()
+        );
+        println!(
+            "      1.0-5.0 :    {} cases",
+            tree_score_deltas
+                .iter()
+                .filter(|d| **d >= 1.0 && **d < 5.0)
+                .count()
+        );
+        println!(
+            "      5.0-20.0 :   {} cases",
+            tree_score_deltas
+                .iter()
+                .filter(|d| **d >= 5.0 && **d < 20.0)
+                .count()
+        );
+        println!(
+            "      20.0-50.0 :  {} cases",
+            tree_score_deltas
+                .iter()
+                .filter(|d| **d >= 20.0 && **d < 50.0)
+                .count()
+        );
+        println!(
+            "      > 50.0 :     {} cases",
+            tree_score_deltas.iter().filter(|d| **d >= 50.0).count()
+        );
     }
 
     println!();
@@ -243,5 +292,7 @@ fn main() {
     println!("    If all score gaps are large (>5.0), switching DAG DP → ILP will NOT help.");
     println!("    The wrong formula genuinely gets a better tree because it has more flexible");
     println!("    sub-formula assignments (P/S substitutions create more valid fragments).");
-    println!("    The fix must be in SCORING (stronger priors, isotope constraints), not the solver.");
+    println!(
+        "    The fix must be in SCORING (stronger priors, isotope constraints), not the solver."
+    );
 }

@@ -47,7 +47,10 @@ fn parse(path: &str) -> Vec<Record> {
     let (mut name, mut smiles, mut mz, mut positive) = (String::new(), String::new(), 0.0f64, true);
     let mut peaks: Vec<Peak> = Vec::new();
 
-    for line in BufReader::with_capacity(1 << 22, f).lines().map_while(Result::ok) {
+    for line in BufReader::with_capacity(1 << 22, f)
+        .lines()
+        .map_while(Result::ok)
+    {
         let line = line.trim();
         if line == "BEGIN IONS" {
             name.clear();
@@ -82,7 +85,12 @@ fn parse(path: &str) -> Vec<Record> {
             .strip_prefix("PRECURSOR_MZ=")
             .or_else(|| line.strip_prefix("PEPMASS="))
         {
-            mz = v.split_whitespace().next().unwrap_or("0").parse().unwrap_or(0.0);
+            mz = v
+                .split_whitespace()
+                .next()
+                .unwrap_or("0")
+                .parse()
+                .unwrap_or(0.0);
         } else if let Some(v) = line.strip_prefix("IONMODE=") {
             positive = !v.trim().starts_with('n') && !v.trim().starts_with('N');
         } else if line.chars().next().is_some_and(|c| c.is_ascii_digit()) {
@@ -90,7 +98,10 @@ fn parse(path: &str) -> Vec<Record> {
             if p.len() >= 2 {
                 if let (Ok(m), Ok(i)) = (p[0].parse::<f64>(), p[1].parse::<f32>()) {
                     if m > 0.0 && i > 0.0 {
-                        peaks.push(Peak { mz: m, intensity: i });
+                        peaks.push(Peak {
+                            mz: m,
+                            intensity: i,
+                        });
                     }
                 }
             }
@@ -129,8 +140,8 @@ fn rdbe(f: &Formula) -> f64 {
     let c = f.get(Element::C) as f64;
     let h = f.get(Element::H) as f64;
     let n = f.get(Element::N) as f64;
-    let halogens = (f.get(Element::F) + f.get(Element::Cl) + f.get(Element::Br) + f.get(Element::I))
-        as f64;
+    let halogens =
+        (f.get(Element::F) + f.get(Element::Cl) + f.get(Element::Br) + f.get(Element::I)) as f64;
     c - (h + halogens) / 2.0 + n / 2.0 + 1.0
 }
 
@@ -204,7 +215,11 @@ fn analyse(rec: &Record, max_peaks: usize, ppm: f64) -> TreeStat {
     // Which of the kept peaks did the tree actually use?
     let used: std::collections::HashSet<usize> =
         tree.nodes.iter().filter_map(|n| n.peak_index).collect();
-    let kept_total: f64 = sorted.iter().map(|p| p.intensity as f64).sum::<f64>().max(1e-9);
+    let kept_total: f64 = sorted
+        .iter()
+        .map(|p| p.intensity as f64)
+        .sum::<f64>()
+        .max(1e-9);
     let mut unexplained = 0.0f64;
     let mut precursor_share = 0.0f64;
     let mut largest_unexplained_rank = None;
@@ -251,14 +266,19 @@ fn median(mut v: Vec<f64>) -> f64 {
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
-    let path = args.get(1).expect("usage: diagnose_trees <spectra.mgf> [--max-peaks N] [--ppm P]");
+    let path = args
+        .get(1)
+        .expect("usage: diagnose_trees <spectra.mgf> [--max-peaks N] [--ppm P]");
     let mut max_peaks_list = vec![25usize];
     let mut ppm = 20.0f64;
     let mut i = 2;
     while i < args.len() {
         match args[i].as_str() {
             "--max-peaks" => {
-                max_peaks_list = args[i + 1].split(',').filter_map(|s| s.parse().ok()).collect();
+                max_peaks_list = args[i + 1]
+                    .split(',')
+                    .filter_map(|s| s.parse().ok())
+                    .collect();
                 i += 2;
             }
             "--ppm" => {
@@ -274,7 +294,10 @@ fn main() {
     let _ = morgan_identifiers("C");
 
     for &max_peaks in &max_peaks_list {
-        let stats: Vec<TreeStat> = records.par_iter().map(|r| analyse(r, max_peaks, ppm)).collect();
+        let stats: Vec<TreeStat> = records
+            .par_iter()
+            .map(|r| analyse(r, max_peaks, ppm))
+            .collect();
         let n = stats.len() as f64;
         let mean = |f: fn(&TreeStat) -> f64| stats.iter().map(f).sum::<f64>() / n;
 
@@ -296,10 +319,7 @@ fn main() {
             mean(|s| s.explained_intensity) * 100.0,
             median(stats.iter().map(|s| s.explained_intensity).collect()) * 100.0
         );
-        let unexplained_share = stats
-            .iter()
-            .filter(|s| s.explained_intensity < 0.5)
-            .count();
+        let unexplained_share = stats.iter().filter(|s| s.explained_intensity < 0.5).count();
         println!(
             "  spectra where the tree explains under half the intensity: {} ({:.1}%)",
             unexplained_share,
@@ -310,7 +330,10 @@ fn main() {
             stats.iter().map(|s| s.negative_rdbe).sum::<usize>(),
             stats.iter().map(|s| s.non_subformula).sum::<usize>()
         );
-        let errs: Vec<f64> = stats.iter().flat_map(|s| s.mass_errors_ppm.clone()).collect();
+        let errs: Vec<f64> = stats
+            .iter()
+            .flat_map(|s| s.mass_errors_ppm.clone())
+            .collect();
         if !errs.is_empty() {
             let m = errs.iter().sum::<f64>() / errs.len() as f64;
             let sd = (errs.iter().map(|e| (e - m).powi(2)).sum::<f64>() / errs.len() as f64).sqrt();
@@ -340,7 +363,10 @@ fn main() {
             println!(
                 "  largest unexplained peak: intensity rank {:.0} (median); it is the base peak in {} of {} spectra",
                 median(ranks.clone()),
-                stats.iter().filter(|s| s.largest_unexplained_rank == Some(1)).count(),
+                stats
+                    .iter()
+                    .filter(|s| s.largest_unexplained_rank == Some(1))
+                    .count(),
                 stats.len()
             );
         }

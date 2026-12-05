@@ -76,7 +76,11 @@ impl Acc {
 }
 
 fn clean_peaks(raw: &[Peak], precursor_mz: f64, max_peaks: usize) -> Vec<Peak> {
-    let max_int = raw.iter().map(|p| p.intensity).fold(0.0f32, f32::max).max(1e-9);
+    let max_int = raw
+        .iter()
+        .map(|p| p.intensity)
+        .fold(0.0f32, f32::max)
+        .max(1e-9);
     let mut peaks: Vec<Peak> = raw
         .iter()
         .filter(|p| p.intensity / max_int >= 0.005 && p.mz <= precursor_mz + 5.0 && p.mz > 0.0)
@@ -90,7 +94,11 @@ fn clean_peaks(raw: &[Peak], precursor_mz: f64, max_peaks: usize) -> Vec<Peak> {
 }
 
 fn process(rec: &Rec, tol: MassTolerance, rules: &ChemicalRules) -> Acc {
-    let adduct = if rec.positive { Adduct::protonated() } else { Adduct::deprotonated() };
+    let adduct = if rec.positive {
+        Adduct::protonated()
+    } else {
+        Adduct::deprotonated()
+    };
     let annotator = SpectrumAnnotator::new(2.0).with_adduct(adduct);
     let annotated = annotator.annotate_peaks(&rec.peaks, &rec.formula, tol);
 
@@ -107,7 +115,10 @@ fn process(rec: &Rec, tol: MassTolerance, rules: &ChemicalRules) -> Acc {
         return Acc::default();
     }
 
-    let mut acc = Acc { spectra: 1, ..Default::default() };
+    let mut acc = Acc {
+        spectra: 1,
+        ..Default::default()
+    };
     let mut seen: std::collections::HashSet<Formula> = std::collections::HashSet::new();
     let mut seen_root: std::collections::HashSet<Formula> = std::collections::HashSet::new();
 
@@ -118,7 +129,9 @@ fn process(rec: &Rec, tol: MassTolerance, rules: &ChemicalRules) -> Acc {
             }
             let (hf, _) = nodes[h];
             let (lf, lw) = nodes[l];
-            let Some(loss) = hf.checked_sub(&lf) else { continue };
+            let Some(loss) = hf.checked_sub(&lf) else {
+                continue;
+            };
             if loss.total_atoms() == 0 || !rules.is_valid_neutral_loss(&loss) {
                 continue;
             }
@@ -154,7 +167,7 @@ fn write_table(path: &str, acc: &Acc) {
 
     let dump = |name: &str, t: &Tally, j: &mut String, last: bool| {
         let mut items: Vec<_> = t.iter().collect();
-        items.sort_by(|a, b| b.1 .1.total_cmp(&a.1 .1));
+        items.sort_by(|a, b| b.1.1.total_cmp(&a.1.1));
         write!(j, "  \"{name}\": {{\n").unwrap();
         for (i, (f, (c, w, s))) in items.iter().enumerate() {
             let comma = if i + 1 == items.len() { "" } else { "," };
@@ -180,11 +193,26 @@ fn main() {
     let mut i = 2;
     while i < args.len() {
         match args[i].as_str() {
-            "--limit" => { limit = args[i + 1].parse().unwrap(); i += 2; }
-            "--ppm" => { ppm = args[i + 1].parse().unwrap(); i += 2; }
-            "--max-peaks" => { max_peaks = args[i + 1].parse().unwrap(); i += 2; }
-            "--split" => { split = Some(args[i + 1].clone()); i += 2; }
-            "--out" => { out_dir = args[i + 1].clone(); i += 2; }
+            "--limit" => {
+                limit = args[i + 1].parse().unwrap();
+                i += 2;
+            }
+            "--ppm" => {
+                ppm = args[i + 1].parse().unwrap();
+                i += 2;
+            }
+            "--max-peaks" => {
+                max_peaks = args[i + 1].parse().unwrap();
+                i += 2;
+            }
+            "--split" => {
+                split = Some(args[i + 1].clone());
+                i += 2;
+            }
+            "--out" => {
+                out_dir = args[i + 1].clone();
+                i += 2;
+            }
             other => panic!("unknown arg {other}"),
         }
     }
@@ -220,7 +248,11 @@ fn main() {
         }
         let ionmode = r.get_metadata("IONMODE").unwrap_or("Positive");
         let positive = !ionmode.eq_ignore_ascii_case("negative");
-        let adduct = if positive { Adduct::protonated() } else { Adduct::deprotonated() };
+        let adduct = if positive {
+            Adduct::protonated()
+        } else {
+            Adduct::deprotonated()
+        };
         let Some(pep) = r
             .get_metadata("PEPMASS")
             .and_then(|s| s.split_whitespace().next())
@@ -240,7 +272,12 @@ fn main() {
         if peaks.len() < 4 {
             continue;
         }
-        let rec = Rec { formula, precursor_mz, positive, peaks };
+        let rec = Rec {
+            formula,
+            precursor_mz,
+            positive,
+            peaks,
+        };
         if positive {
             if pos.len() < limit {
                 pos.push(rec);

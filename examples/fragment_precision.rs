@@ -34,12 +34,19 @@ fn as_ion(f: &Formula, positive: bool) -> Option<Formula> {
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let get = |n: &str, d: &str| -> String {
-        args.iter().position(|a| a == n).and_then(|i| args.get(i + 1)).cloned().unwrap_or(d.into())
+        args.iter()
+            .position(|a| a == n)
+            .and_then(|i| args.get(i + 1))
+            .cloned()
+            .unwrap_or(d.into())
     };
     let required = |n: &str| -> String {
         let value = get(n, "");
         if value.is_empty() {
-            eprintln!("usage: {} --truth <truth.json> --mgf <eval.mgf> [options]", env!("CARGO_CRATE_NAME"));
+            eprintln!(
+                "usage: {} --truth <truth.json> --mgf <eval.mgf> [options]",
+                env!("CARGO_CRATE_NAME")
+            );
             std::process::exit(2)
         }
         value
@@ -56,19 +63,40 @@ fn main() {
     let mut parser = MgfParser::default();
     let records = parser.parse_file(&mgf_path).expect("mgf");
 
-    let (mut matched, mut total_nodes, mut curator_hit, mut curator_total, mut n) = (0usize, 0usize, 0usize, 0usize, 0usize);
+    let (mut matched, mut total_nodes, mut curator_hit, mut curator_total, mut n) =
+        (0usize, 0usize, 0usize, 0usize, 0usize);
     let mut nodes_sum = 0usize;
 
     for rec in &records {
-        let Some(id) = rec.get_metadata("TITLE").or_else(|| rec.get_metadata("NAME")) else { continue };
+        let Some(id) = rec
+            .get_metadata("TITLE")
+            .or_else(|| rec.get_metadata("NAME"))
+        else {
+            continue;
+        };
         let id = id.trim();
         let Some(entry) = truth.get(id) else { continue };
-        let Some(ann) = entry.get("annotated").and_then(|v| v.as_array()) else { continue };
-        if ann.is_empty() { continue; }
-        let Some(tf) = entry.get("true_formula").and_then(|v| v.as_str()) else { continue };
-        let Ok(formula) = Formula::from_str(tf) else { continue };
-        let positive = entry.get("adduct").and_then(|v| v.as_str()).is_none_or(|a| !a.contains('-'));
-        let adduct = if positive { Adduct::protonated() } else { Adduct::deprotonated() };
+        let Some(ann) = entry.get("annotated").and_then(|v| v.as_array()) else {
+            continue;
+        };
+        if ann.is_empty() {
+            continue;
+        }
+        let Some(tf) = entry.get("true_formula").and_then(|v| v.as_str()) else {
+            continue;
+        };
+        let Ok(formula) = Formula::from_str(tf) else {
+            continue;
+        };
+        let positive = entry
+            .get("adduct")
+            .and_then(|v| v.as_str())
+            .is_none_or(|a| !a.contains('-'));
+        let adduct = if positive {
+            Adduct::protonated()
+        } else {
+            Adduct::deprotonated()
+        };
 
         // Curator annotations are ION formulas keyed by m/z.
         let mut want: HashMap<i64, String> = HashMap::new();
@@ -111,17 +139,32 @@ fn main() {
             let hit = tree.nodes.iter().skip(1).any(|node| {
                 let k = (node.mz * 100.0).round() as i64;
                 (k - mz_key).abs() <= 1
-                    && as_ion(&node.formula, positive).map(|f| f.to_string()).as_deref()
+                    && as_ion(&node.formula, positive)
+                        .map(|f| f.to_string())
+                        .as_deref()
                         == Some(curator.as_str())
             });
-            if hit { curator_hit += 1; }
+            if hit {
+                curator_hit += 1;
+            }
         }
     }
 
     println!("tree-size {tree_size:<5} max-peaks {max_peaks}  spectra {n}");
-    println!("  nodes/tree                {:.1}", nodes_sum as f64 / n.max(1) as f64);
-    println!("  precision (our nodes correct)  {}/{} = {:.1}%", matched, total_nodes,
-             100.0 * matched as f64 / total_nodes.max(1) as f64);
-    println!("  recall (curator peaks found)   {}/{} = {:.1}%", curator_hit, curator_total,
-             100.0 * curator_hit as f64 / curator_total.max(1) as f64);
+    println!(
+        "  nodes/tree                {:.1}",
+        nodes_sum as f64 / n.max(1) as f64
+    );
+    println!(
+        "  precision (our nodes correct)  {}/{} = {:.1}%",
+        matched,
+        total_nodes,
+        100.0 * matched as f64 / total_nodes.max(1) as f64
+    );
+    println!(
+        "  recall (curator peaks found)   {}/{} = {:.1}%",
+        curator_hit,
+        curator_total,
+        100.0 * curator_hit as f64 / curator_total.max(1) as f64
+    );
 }

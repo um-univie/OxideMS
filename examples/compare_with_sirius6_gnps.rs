@@ -32,7 +32,10 @@ struct EvalRecord {
 
 fn main() {
     let gnps_path_arg = std::env::args().nth(1).unwrap_or_else(|| {
-        eprintln!("usage: {} <GNPS spectral library .mgf>", env!("CARGO_CRATE_NAME"));
+        eprintln!(
+            "usage: {} <GNPS spectral library .mgf>",
+            env!("CARGO_CRATE_NAME")
+        );
         std::process::exit(2)
     });
     let gnps_path = gnps_path_arg.as_str();
@@ -47,8 +50,14 @@ fn main() {
     let mut parser = MgfParser::default();
     println!("Step 1: Ingesting GNPS reference library...");
     let t0 = Instant::now();
-    let records = parser.parse_file(gnps_path).expect("Failed to parse ALL_GNPS.mgf");
-    println!("Ingested {} spectra in {:.2}s.\n", records.len(), t0.elapsed().as_secs_f64());
+    let records = parser
+        .parse_file(gnps_path)
+        .expect("Failed to parse ALL_GNPS.mgf");
+    println!(
+        "Ingested {} spectra in {:.2}s.\n",
+        records.len(),
+        t0.elapsed().as_secs_f64()
+    );
 
     let target_count = 100;
     let mut eval_records: Vec<EvalRecord> = Vec::new();
@@ -72,7 +81,10 @@ fn main() {
         };
 
         let exact_mass = true_formula.exact_mass();
-        if !(100.0..=650.0).contains(&exact_mass) || record.peaks().len() < 3 || record.peaks().len() > 100 {
+        if !(100.0..=650.0).contains(&exact_mass)
+            || record.peaks().len() < 3
+            || record.peaks().len() > 100
+        {
             continue;
         }
 
@@ -99,7 +111,12 @@ fn main() {
         }
 
         // Clean peaks
-        let max_int = record.peaks().iter().map(|p| p.intensity).fold(0.0f32, f32::max).max(1e-6);
+        let max_int = record
+            .peaks()
+            .iter()
+            .map(|p| p.intensity)
+            .fold(0.0f32, f32::max)
+            .max(1e-6);
         let mut clean_peaks: Vec<Peak> = record
             .peaks()
             .iter()
@@ -119,7 +136,11 @@ fn main() {
             "BEGIN IONS\nNAME={}\nPEPMASS={:.6}\nCHARGE={}\nIONMODE={}\n",
             name.replace('\n', " "),
             pepmass,
-            if ionmode.eq_ignore_ascii_case("Negative") { "-1" } else { "1" },
+            if ionmode.eq_ignore_ascii_case("Negative") {
+                "-1"
+            } else {
+                "1"
+            },
             ionmode
         );
         for p in &clean_peaks {
@@ -143,7 +164,11 @@ fn main() {
     for r in &eval_records {
         mgf_file.write_all(r.mgf_raw.as_bytes()).unwrap();
     }
-    println!("Step 2: Created benchmark MGF with {} spectra at '{}'", eval_records.len(), subset_mgf);
+    println!(
+        "Step 2: Created benchmark MGF with {} spectra at '{}'",
+        eval_records.len(),
+        subset_mgf
+    );
 
     // =========================================================================
     // 2. Run OxideMS in Parallel (Rayon)
@@ -192,13 +217,20 @@ fn main() {
                 .map(|pos| pos + 1)
                 .unwrap_or(999);
 
-            let expl_int = scored_trees.first().map(|(_, t)| t.explained_intensity as f64).unwrap_or(0.0);
+            let expl_int = scored_trees
+                .first()
+                .map(|(_, t)| t.explained_intensity as f64)
+                .unwrap_or(0.0);
             (rank, candidate_precursors.len(), expl_int)
         })
         .collect();
 
     let oxidems_time = t_oxidems.elapsed();
-    println!("OxideMS finished in {:.2}s ({:.2} ms / spectrum)!", oxidems_time.as_secs_f64(), (oxidems_time.as_secs_f64() * 1000.0) / eval_records.len() as f64);
+    println!(
+        "OxideMS finished in {:.2}s ({:.2} ms / spectrum)!",
+        oxidems_time.as_secs_f64(),
+        (oxidems_time.as_secs_f64() * 1000.0) / eval_records.len() as f64
+    );
 
     // =========================================================================
     // 3. Run SIRIUS 6.0.5 CLI
@@ -223,7 +255,11 @@ fn main() {
         .expect("Failed to execute sirius CLI");
 
     let sirius_time = t_sirius.elapsed();
-    println!("SIRIUS 6 finished in {:.2}s ({:.2} ms / spectrum)!", sirius_time.as_secs_f64(), (sirius_time.as_secs_f64() * 1000.0) / eval_records.len() as f64);
+    println!(
+        "SIRIUS 6 finished in {:.2}s ({:.2} ms / spectrum)!",
+        sirius_time.as_secs_f64(),
+        (sirius_time.as_secs_f64() * 1000.0) / eval_records.len() as f64
+    );
 
     // 4. Parse SIRIUS 6 Output
     // SIRIUS 6 creates formula_identifications.tsv or subdirectories under sirius_out_dir
@@ -264,12 +300,16 @@ fn main() {
     let mut sirius_top3 = 0;
     let mut sirius_top5 = 0;
 
-    println!("\n===================================================================================================");
+    println!(
+        "\n==================================================================================================="
+    );
     println!(
         "{:<4} | {:<30} | {:<12} | {:<12} | {:<12}",
         "Idx", "Compound", "Formula", "OxideMS Rank", "SIRIUS 6 Rank"
     );
-    println!("---------------------------------------------------------------------------------------------------");
+    println!(
+        "---------------------------------------------------------------------------------------------------"
+    );
 
     for i in 0..n.min(30) {
         let (ox_rank, _, _) = oxidems_results[i];
@@ -287,7 +327,11 @@ fn main() {
             trunc_name,
             eval_records[i].true_formula.to_string(),
             ox_rank,
-            if sir_rank == 999 { ">10 / None".to_string() } else { sir_rank.to_string() }
+            if sir_rank == 999 {
+                ">10 / None".to_string()
+            } else {
+                sir_rank.to_string()
+            }
         );
     }
 
@@ -295,18 +339,35 @@ fn main() {
         let (ox_rank, _, _) = oxidems_results[i];
         let sir_rank = sirius_ranks[i];
 
-        if ox_rank == 1 { oxidems_top1 += 1; }
-        if ox_rank <= 3 { oxidems_top3 += 1; }
-        if ox_rank <= 5 { oxidems_top5 += 1; }
+        if ox_rank == 1 {
+            oxidems_top1 += 1;
+        }
+        if ox_rank <= 3 {
+            oxidems_top3 += 1;
+        }
+        if ox_rank <= 5 {
+            oxidems_top5 += 1;
+        }
 
-        if sir_rank == 1 { sirius_top1 += 1; }
-        if sir_rank <= 3 { sirius_top3 += 1; }
-        if sir_rank <= 5 { sirius_top5 += 1; }
+        if sir_rank == 1 {
+            sirius_top1 += 1;
+        }
+        if sir_rank <= 3 {
+            sirius_top3 += 1;
+        }
+        if sir_rank <= 5 {
+            sirius_top5 += 1;
+        }
     }
 
-    println!("---------------------------------------------------------------------------------------------------");
+    println!(
+        "---------------------------------------------------------------------------------------------------"
+    );
     println!("\n=========================================================================");
-    println!("                     FINAL HEAD-TO-HEAD SUMMARY (N = {})", n);
+    println!(
+        "                     FINAL HEAD-TO-HEAD SUMMARY (N = {})",
+        n
+    );
     println!("=========================================================================");
     println!(
         "{:<30} | {:<20} | {:<20}",
@@ -316,20 +377,50 @@ fn main() {
     println!(
         "{:<30} | {:<20} | {:<20}",
         "Top-1 Accuracy",
-        format!("{:.1}% ({}/{})", (oxidems_top1 as f64 / n as f64) * 100.0, oxidems_top1, n),
-        format!("{:.1}% ({}/{})", (sirius_top1 as f64 / n as f64) * 100.0, sirius_top1, n)
+        format!(
+            "{:.1}% ({}/{})",
+            (oxidems_top1 as f64 / n as f64) * 100.0,
+            oxidems_top1,
+            n
+        ),
+        format!(
+            "{:.1}% ({}/{})",
+            (sirius_top1 as f64 / n as f64) * 100.0,
+            sirius_top1,
+            n
+        )
     );
     println!(
         "{:<30} | {:<20} | {:<20}",
         "Top-3 Accuracy",
-        format!("{:.1}% ({}/{})", (oxidems_top3 as f64 / n as f64) * 100.0, oxidems_top3, n),
-        format!("{:.1}% ({}/{})", (sirius_top3 as f64 / n as f64) * 100.0, sirius_top3, n)
+        format!(
+            "{:.1}% ({}/{})",
+            (oxidems_top3 as f64 / n as f64) * 100.0,
+            oxidems_top3,
+            n
+        ),
+        format!(
+            "{:.1}% ({}/{})",
+            (sirius_top3 as f64 / n as f64) * 100.0,
+            sirius_top3,
+            n
+        )
     );
     println!(
         "{:<30} | {:<20} | {:<20}",
         "Top-5 Accuracy",
-        format!("{:.1}% ({}/{})", (oxidems_top5 as f64 / n as f64) * 100.0, oxidems_top5, n),
-        format!("{:.1}% ({}/{})", (sirius_top5 as f64 / n as f64) * 100.0, sirius_top5, n)
+        format!(
+            "{:.1}% ({}/{})",
+            (oxidems_top5 as f64 / n as f64) * 100.0,
+            oxidems_top5,
+            n
+        ),
+        format!(
+            "{:.1}% ({}/{})",
+            (sirius_top5 as f64 / n as f64) * 100.0,
+            sirius_top5,
+            n
+        )
     );
     println!(
         "{:<30} | {:<20} | {:<20}",

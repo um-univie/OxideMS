@@ -31,7 +31,11 @@ fn median(values: &[f64]) -> f64 {
     let mut v = values.to_vec();
     v.sort_by(|a, b| a.total_cmp(b));
     let mid = v.len() / 2;
-    if v.len() % 2 == 0 { (v[mid - 1] + v[mid]) / 2.0 } else { v[mid] }
+    if v.len() % 2 == 0 {
+        (v[mid - 1] + v[mid]) / 2.0
+    } else {
+        v[mid]
+    }
 }
 fn stdev(values: &[f64], m: f64) -> f64 {
     if values.len() < 2 {
@@ -68,7 +72,12 @@ fn parse_one(format: &str, path: &str, intra_parallel: bool) -> (usize, usize) {
 /// Runs one full pass over every file in `paths` under one (files_parallel,
 /// intra_parallel) combination, returning (elapsed_seconds, total_spectra,
 /// total_peaks).
-fn run_mode(format: &str, paths: &[String], files_parallel: bool, intra_parallel: bool) -> (f64, usize, usize) {
+fn run_mode(
+    format: &str,
+    paths: &[String],
+    files_parallel: bool,
+    intra_parallel: bool,
+) -> (f64, usize, usize) {
     let start = Instant::now();
     let (spectra, peaks): (usize, usize) = if files_parallel {
         paths
@@ -115,7 +124,11 @@ fn main() {
         .sum::<f64>()
         / (1024.0 * 1024.0);
 
-    println!("warming page cache for {} file(s), {:.1} MB total ...", paths.len(), total_mb);
+    println!(
+        "warming page cache for {} file(s), {:.1} MB total ...",
+        paths.len(),
+        total_mb
+    );
     for p in &paths {
         warm_page_cache(p);
     }
@@ -132,7 +145,11 @@ fn main() {
         (false, false, "files=seq  intra=seq  (baseline)"),
         (false, true, "files=seq  intra=par  (per-file parallel)"),
         (true, false, "files=par  intra=seq  (file-level parallel)"),
-        (true, true, "files=par  intra=par  (both, oversubscription risk)"),
+        (
+            true,
+            true,
+            "files=par  intra=par  (both, oversubscription risk)",
+        ),
     ] {
         let _ = run_mode(&format, &paths, files_parallel, intra_parallel);
         let mut times = Vec::with_capacity(reps);

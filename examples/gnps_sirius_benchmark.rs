@@ -21,7 +21,10 @@ fn extract_formula_from_inchi(inchi: &str) -> Option<Formula> {
 
 fn main() {
     let mgf_path_arg = std::env::args().nth(1).unwrap_or_else(|| {
-        eprintln!("usage: {} <GNPS spectral library .mgf>", env!("CARGO_CRATE_NAME"));
+        eprintln!(
+            "usage: {} <GNPS spectral library .mgf>",
+            env!("CARGO_CRATE_NAME")
+        );
         std::process::exit(2)
     });
     let mgf_path = mgf_path_arg.as_str();
@@ -29,7 +32,9 @@ fn main() {
 
     let start_parse = Instant::now();
     let mut parser = MgfParser::default();
-    let records = parser.parse_file(mgf_path).expect("Failed to parse ALL_GNPS.mgf");
+    let records = parser
+        .parse_file(mgf_path)
+        .expect("Failed to parse ALL_GNPS.mgf");
     println!(
         "Successfully parsed {} spectra in {:.2}s!",
         records.len(),
@@ -50,12 +55,16 @@ fn main() {
     let target_eval_count = 100; // Evaluate first 100 valid small-molecule spectra with ground truth
 
     println!("\nEvaluating Fragmentation Tree Formula Estimation on GNPS Spectra...");
-    println!("--------------------------------------------------------------------------------------------------");
+    println!(
+        "--------------------------------------------------------------------------------------------------"
+    );
     println!(
         "{:<6} | {:<35} | {:<14} | {:<6} | {:<6} | {:<8} | {:<8}",
         "Idx", "Compound Name", "True Formula", "Rank", "Cands", "Expl Int", "Time (ms)"
     );
-    println!("--------------------------------------------------------------------------------------------------");
+    println!(
+        "--------------------------------------------------------------------------------------------------"
+    );
 
     for record in &records {
         if total_tested >= target_eval_count {
@@ -78,7 +87,10 @@ fn main() {
 
         // Filter for small molecules (mass 100 - 650 Da) with reasonable peak count (>= 3 peaks)
         let exact_mass = true_formula.exact_mass();
-        if !(100.0..=650.0).contains(&exact_mass) || record.peaks().len() < 3 || record.peaks().len() > 100 {
+        if !(100.0..=650.0).contains(&exact_mass)
+            || record.peaks().len() < 3
+            || record.peaks().len() > 100
+        {
             continue;
         }
 
@@ -106,7 +118,12 @@ fn main() {
         }
 
         // Filter noise peaks: keep peaks >= 0.5% relative intensity, top 30 peaks
-        let max_int = record.peaks().iter().map(|p| p.intensity).fold(0.0f32, f32::max).max(1e-6);
+        let max_int = record
+            .peaks()
+            .iter()
+            .map(|p| p.intensity)
+            .fold(0.0f32, f32::max)
+            .max(1e-6);
         let mut clean_peaks: Vec<Peak> = record
             .peaks()
             .iter()
@@ -159,7 +176,11 @@ fn main() {
         total_tree_build_time += elapsed_ms;
 
         // 4. Determine Rank of True Formula
-        let true_rank = scored_trees.iter().position(|(f, _)| *f == true_formula).map(|pos| pos + 1).unwrap_or(999);
+        let true_rank = scored_trees
+            .iter()
+            .position(|(f, _)| *f == true_formula)
+            .map(|pos| pos + 1)
+            .unwrap_or(999);
 
         total_tested += 1;
         if true_rank == 1 {
@@ -201,7 +222,9 @@ fn main() {
         }
     }
 
-    println!("--------------------------------------------------------------------------------------------------");
+    println!(
+        "--------------------------------------------------------------------------------------------------"
+    );
     println!("\n=== GNPS BENCHMARK SUMMARY (N = {}) ===", total_tested);
     println!(
         "Top-1 Formula Accuracy: {:.1}% ({}/{})",

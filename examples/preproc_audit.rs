@@ -13,7 +13,11 @@ use oxidems_lib::spectrum::Peak;
 const D_CL: f64 = 1.99705;
 
 fn doublets(peaks: &[Peak]) -> usize {
-    let mx = peaks.iter().map(|p| p.intensity).fold(0.0f32, f32::max).max(1e-9);
+    let mx = peaks
+        .iter()
+        .map(|p| p.intensity)
+        .fold(0.0f32, f32::max)
+        .max(1e-9);
     let mut n = 0;
     for a in peaks {
         if a.intensity / mx < 0.03 {
@@ -47,9 +51,15 @@ fn main() {
 
     let (mut spectra, mut before, mut after, mut lost_all) = (0usize, 0usize, 0usize, 0usize);
     for rec in &records {
-        let Some(id) = rec.get_metadata("TITLE") else { continue };
-        let Some(e) = truth.get(id.trim()) else { continue };
-        let Some(f) = e.get("true_formula").and_then(|v| v.as_str()) else { continue };
+        let Some(id) = rec.get_metadata("TITLE") else {
+            continue;
+        };
+        let Some(e) = truth.get(id.trim()) else {
+            continue;
+        };
+        let Some(f) = e.get("true_formula").and_then(|v| v.as_str()) else {
+            continue;
+        };
         if !f.contains("Cl") {
             continue;
         }
@@ -58,9 +68,16 @@ fn main() {
         if b == 0 {
             continue;
         }
-        let Some(pep) = rec.get_metadata("PEPMASS").and_then(|s| s.split_whitespace().next())
-            .and_then(|s| s.parse::<f64>().ok()) else { continue };
-        let Some(clean) = wf.preprocess_peaks_for_tree(&raw, pep, 1) else { continue };
+        let Some(pep) = rec
+            .get_metadata("PEPMASS")
+            .and_then(|s| s.split_whitespace().next())
+            .and_then(|s| s.parse::<f64>().ok())
+        else {
+            continue;
+        };
+        let Some(clean) = wf.preprocess_peaks_for_tree(&raw, pep, 1) else {
+            continue;
+        };
         let a = doublets(&clean);
         spectra += 1;
         before += b;
@@ -71,7 +88,9 @@ fn main() {
     }
     println!("Cl-containing MoNA spectra that carry a 35Cl/37Cl doublet: {spectra}");
     println!("  doublets before preprocessing : {before}");
-    println!("  doublets after  preprocessing : {after}   ({:.0}% destroyed)",
-             100.0 * (before - after) as f64 / before.max(1) as f64);
+    println!(
+        "  doublets after  preprocessing : {after}   ({:.0}% destroyed)",
+        100.0 * (before - after) as f64 / before.max(1) as f64
+    );
     println!("  spectra left with NO chlorine evidence at all: {lost_all}/{spectra}");
 }

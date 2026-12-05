@@ -16,7 +16,10 @@ fn molecules_file(name: &str) -> String {
         eprintln!("set OXIDEMS_MOLECULES_DIR to the directory holding {name}");
         std::process::exit(2)
     });
-    std::path::Path::new(&dir).join(name).to_string_lossy().into_owned()
+    std::path::Path::new(&dir)
+        .join(name)
+        .to_string_lossy()
+        .into_owned()
 }
 
 fn main() {
@@ -32,7 +35,9 @@ fn main() {
         .unwrap_or_else(|| "models/sirius_fingerprints.oxfp".to_string());
     let predictor = FingerprintPredictor::load_from_file(&model_path)
         .expect("Trained model required to fix the fingerprint layout");
-    let layout = FingerprintSearcher::for_predictor(&predictor).dictionary().clone();
+    let layout = FingerprintSearcher::for_predictor(&predictor)
+        .dictionary()
+        .clone();
     println!(
         "\nFingerprint layout from {}: {} dedicated Morgan vocabulary slots.",
         model_path,
@@ -45,10 +50,15 @@ fn main() {
         StructureDatabase::new(DatabaseScope::BioMetabolites).with_dictionary(layout.clone());
 
     let mona_msp = "test_files/MoNA-export-LC-MS-MS_Positive_Mode.msp";
-    println!("\n[1/3] Ingesting MoNA Reference Standards from {}...", mona_msp);
+    println!(
+        "\n[1/3] Ingesting MoNA Reference Standards from {}...",
+        mona_msp
+    );
     if Path::new(mona_msp).exists() {
         let t_start = Instant::now();
-        let count = bio_db.ingest_mona_msp(mona_msp, usize::MAX).expect("Failed to ingest MoNA");
+        let count = bio_db
+            .ingest_mona_msp(mona_msp, usize::MAX)
+            .expect("Failed to ingest MoNA");
         println!(
             "  Indexed {} MoNA structures in {:.2}s (Total Pool: {} across {} formulas)",
             count,
@@ -60,7 +70,10 @@ fn main() {
 
     let coconut_csv_owned = molecules_file("COCONUT4MetFrag.csv");
     let coconut_csv = coconut_csv_owned.as_str();
-    println!("\n[2/3] Ingesting COCONUT Natural Products from {} (412k compounds)...", coconut_csv);
+    println!(
+        "\n[2/3] Ingesting COCONUT Natural Products from {} (412k compounds)...",
+        coconut_csv
+    );
     if Path::new(coconut_csv).exists() {
         let t_start = Instant::now();
         let count = bio_db
@@ -77,7 +90,10 @@ fn main() {
 
     let hmdb_csv_owned = molecules_file("HMDB4.csv");
     let hmdb_csv = hmdb_csv_owned.as_str();
-    println!("\n[3/3] Ingesting HMDB Human Metabolites from {} (114k compounds)...", hmdb_csv);
+    println!(
+        "\n[3/3] Ingesting HMDB Human Metabolites from {} (114k compounds)...",
+        hmdb_csv
+    );
     if Path::new(hmdb_csv).exists() {
         let t_start = Instant::now();
         let count = bio_db
@@ -92,9 +108,14 @@ fn main() {
         );
     }
 
-    println!("\nSerializing Comprehensive BioMetabolites to compact binary file: {} ...", bio_oxdb_path);
+    println!(
+        "\nSerializing Comprehensive BioMetabolites to compact binary file: {} ...",
+        bio_oxdb_path
+    );
     let t_save = Instant::now();
-    bio_db.save_to_file(bio_oxdb_path).expect("Failed to save bio .oxdb");
+    bio_db
+        .save_to_file(bio_oxdb_path)
+        .expect("Failed to save bio .oxdb");
     let file_size_mb = std::fs::metadata(bio_oxdb_path)
         .map(|m| m.len() as f64 / 1_048_576.0)
         .unwrap_or(0.0);
@@ -121,7 +142,10 @@ fn main() {
     let pubchem_path = pubchem_path_owned.as_str();
     let pubchem_oxdb_path = "models/pubchem_subset.oxdb";
 
-    println!("\n[2/2] Building PubChem Candidate Database from {} (100,000 molecules with Rayon)...", pubchem_path);
+    println!(
+        "\n[2/2] Building PubChem Candidate Database from {} (100,000 molecules with Rayon)...",
+        pubchem_path
+    );
     if Path::new(pubchem_path).exists() {
         let t_start = Instant::now();
         let mut pc_db =
@@ -136,9 +160,14 @@ fn main() {
             t_start.elapsed().as_secs_f64()
         );
 
-        println!("  Serializing to compact binary file: {} ...", pubchem_oxdb_path);
+        println!(
+            "  Serializing to compact binary file: {} ...",
+            pubchem_oxdb_path
+        );
         let t_save = Instant::now();
-        pc_db.save_to_file(pubchem_oxdb_path).expect("Failed to save PubChem .oxdb");
+        pc_db
+            .save_to_file(pubchem_oxdb_path)
+            .expect("Failed to save PubChem .oxdb");
         let file_size_mb = std::fs::metadata(pubchem_oxdb_path)
             .map(|m| m.len() as f64 / 1_048_576.0)
             .unwrap_or(0.0);
@@ -152,8 +181,8 @@ fn main() {
         // Test fast loading
         println!("  Testing PubChem binary reload speed...");
         let t_load = Instant::now();
-        let loaded_pc_db =
-            StructureDatabase::load_from_file(pubchem_oxdb_path).expect("Failed to load PubChem .oxdb");
+        let loaded_pc_db = StructureDatabase::load_from_file(pubchem_oxdb_path)
+            .expect("Failed to load PubChem .oxdb");
         println!(
             "  Loaded {} structures across {} formulas in {:.2} ms! (Sub-millisecond access ready)",
             loaded_pc_db.total_structures,

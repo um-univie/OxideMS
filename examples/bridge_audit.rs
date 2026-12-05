@@ -28,10 +28,25 @@ const WATER: f64 = 18.010565;
 
 fn residue(c: u8) -> f64 {
     match c {
-        b'G' => 57.02146, b'A' => 71.03711, b'S' => 87.03203, b'P' => 97.05276, b'V' => 99.06841,
-        b'T' => 101.04768, b'C' => 103.00919 + 57.02146, b'L' | b'I' => 113.08406, b'N' => 114.04293,
-        b'D' => 115.02694, b'Q' => 128.05858, b'K' => 128.09496, b'E' => 129.04259, b'M' => 131.04049,
-        b'H' => 137.05891, b'F' => 147.06841, b'R' => 156.10111, b'Y' => 163.06333, b'W' => 186.07931,
+        b'G' => 57.02146,
+        b'A' => 71.03711,
+        b'S' => 87.03203,
+        b'P' => 97.05276,
+        b'V' => 99.06841,
+        b'T' => 101.04768,
+        b'C' => 103.00919 + 57.02146,
+        b'L' | b'I' => 113.08406,
+        b'N' => 114.04293,
+        b'D' => 115.02694,
+        b'Q' => 128.05858,
+        b'K' => 128.09496,
+        b'E' => 129.04259,
+        b'M' => 131.04049,
+        b'H' => 137.05891,
+        b'F' => 147.06841,
+        b'R' => 156.10111,
+        b'Y' => 163.06333,
+        b'W' => 186.07931,
         _ => 0.0,
     }
 }
@@ -42,7 +57,14 @@ fn residue(c: u8) -> f64 {
 fn fragment_ions(peptide: &str, charge: i8, oxidized: bool) -> Vec<f64> {
     let masses: Vec<f64> = peptide
         .bytes()
-        .map(|c| residue(c) + if oxidized && c == b'M' { 15.994915 } else { 0.0 })
+        .map(|c| {
+            residue(c)
+                + if oxidized && c == b'M' {
+                    15.994915
+                } else {
+                    0.0
+                }
+        })
         .collect();
     let total: f64 = masses.iter().sum();
     let mut ions = Vec::new();
@@ -65,7 +87,11 @@ fn fragment_ions(peptide: &str, charge: i8, oxidized: bool) -> Vec<f64> {
 fn explained(spectrum: &MSNSpectrum, peptide: &str, tolerance: f64) -> f32 {
     let peaks = &spectrum.spectrum.peaks;
     let total: f32 = peaks.iter().map(|p| p.intensity).sum();
-    let variants: &[bool] = if peptide.contains('M') { &[false, true] } else { &[false] };
+    let variants: &[bool] = if peptide.contains('M') {
+        &[false, true]
+    } else {
+        &[false]
+    };
     variants
         .iter()
         .map(|&oxidized| {
@@ -92,7 +118,12 @@ fn median(values: &mut [f32]) -> f32 {
 }
 
 /// Shortest chain from any `sources` node to any `targets` node.
-fn shortest_path(adj: &[Vec<u32>], sources: &[usize], targets: &[bool], removed: &[bool]) -> Option<Vec<usize>> {
+fn shortest_path(
+    adj: &[Vec<u32>],
+    sources: &[usize],
+    targets: &[bool],
+    removed: &[bool],
+) -> Option<Vec<usize>> {
     let mut previous = vec![u32::MAX; adj.len()];
     let mut seen = removed.to_vec();
     let mut queue = VecDeque::new();
@@ -139,11 +170,16 @@ fn main() {
     let falcon_eps: f32 = args.next().expect("falcon eps").parse().unwrap();
 
     let mut truth: HashMap<(String, usize), String> = HashMap::new();
-    for line in BufReader::new(std::fs::File::open(&labels_path).unwrap()).lines().skip(1) {
+    for line in BufReader::new(std::fs::File::open(&labels_path).unwrap())
+        .lines()
+        .skip(1)
+    {
         let line = line.unwrap();
         let mut parts = line.splitn(3, ',');
         let usi: Vec<&str> = parts.next().unwrap().split(':').collect();
-        if let (Some(file), Some(Ok(scan)), Some(peptide)) = (usi.get(2), usi.get(4).map(|s| s.parse()), parts.next()) {
+        if let (Some(file), Some(Ok(scan)), Some(peptide)) =
+            (usi.get(2), usi.get(4).map(|s| s.parse()), parts.next())
+        {
             truth.insert((file.to_string(), scan), peptide.replace('I', "L"));
         }
     }
@@ -168,7 +204,11 @@ fn main() {
     let mut peptides: Vec<String> = Vec::new();
     let mut identity = vec![u32::MAX; n_ids];
     for (id, meta) in experiment.metadata.iter().enumerate() {
-        let (Some(file), Some(scan)) = (experiment.file_names.get(meta.file_index), meta.scan_number) else { continue };
+        let (Some(file), Some(scan)) =
+            (experiment.file_names.get(meta.file_index), meta.scan_number)
+        else {
+            continue;
+        };
         key_to_id.insert((file.clone(), scan), id);
         if slot_of[id] == u32::MAX {
             continue;
@@ -182,7 +222,11 @@ fn main() {
         }
     }
 
-    let mut falcon = Run { name: format!("Falcon eps {falcon_eps}"), threshold: 1.0 - falcon_eps, cluster_of: vec![-1; n_ids] };
+    let mut falcon = Run {
+        name: format!("Falcon eps {falcon_eps}"),
+        threshold: 1.0 - falcon_eps,
+        cluster_of: vec![-1; n_ids],
+    };
     for line in BufReader::new(std::fs::File::open(&falcon_path).unwrap()).lines() {
         let line = line.unwrap();
         if line.starts_with('#') || line.starts_with("identifier") {
@@ -210,7 +254,11 @@ fn main() {
                 }
             }
         }
-        runs.push(Run { name: format!("RedshiftMS eps {epsilon} overlap {overlap}"), threshold: 1.0 - epsilon, cluster_of });
+        runs.push(Run {
+            name: format!("RedshiftMS eps {epsilon} overlap {overlap}"),
+            threshold: 1.0 - epsilon,
+            cluster_of,
+        });
     }
 
     // ---------- identity completeness under three definitions ----------
@@ -220,15 +268,25 @@ fn main() {
     let spectrum_of = |id: usize| &snapshot[slot_of[id] as usize];
     let mut by_peptide_charge: HashMap<(u32, i8), Vec<usize>> = HashMap::new();
     for &id in &labelled {
-        by_peptide_charge.entry((identity[id], spectrum_of(id).charge())).or_default().push(id);
+        by_peptide_charge
+            .entry((identity[id], spectrum_of(id).charge()))
+            .or_default()
+            .push(id);
     }
     let mut mass_group = vec![0u32; n_ids];
     let mut n_mass_groups = 0u32;
     for ids in by_peptide_charge.values_mut() {
-        ids.sort_unstable_by(|&a, &b| spectrum_of(a).precursor_mz.total_cmp(&spectrum_of(b).precursor_mz));
+        ids.sort_unstable_by(|&a, &b| {
+            spectrum_of(a)
+                .precursor_mz
+                .total_cmp(&spectrum_of(b).precursor_mz)
+        });
         for (i, &id) in ids.iter().enumerate() {
             if i > 0 {
-                let (lo, hi) = (spectrum_of(ids[i - 1]).precursor_mz, spectrum_of(id).precursor_mz);
+                let (lo, hi) = (
+                    spectrum_of(ids[i - 1]).precursor_mz,
+                    spectrum_of(id).precursor_mz,
+                );
                 if hi - lo > precursor_tolerance.tolerance_at(hi) {
                     n_mass_groups += 1;
                 }
@@ -244,8 +302,13 @@ fn main() {
         by_peptide_charge.len(),
         n_mass_groups
     );
-    println!("\nidentity completeness by definition of 'same identity' (groups with >= 2 spectra):");
-    println!("  {:<34} {:>10} {:>16} {:>22}", "run", "peptide", "peptide+charge", "peptide+charge+mass");
+    println!(
+        "\nidentity completeness by definition of 'same identity' (groups with >= 2 spectra):"
+    );
+    println!(
+        "  {:<34} {:>10} {:>16} {:>22}",
+        "run", "peptide", "peptide+charge", "peptide+charge+mass"
+    );
     for run in &runs {
         let mut scores = Vec::new();
         for level in 0..3 {
@@ -261,7 +324,9 @@ fn main() {
             for &id in &labelled {
                 *total.entry(key(id)).or_default() += 1;
                 if run.cluster_of[id] >= 0 {
-                    *per_cluster.entry((key(id), run.cluster_of[id])).or_default() += 1;
+                    *per_cluster
+                        .entry((key(id), run.cluster_of[id]))
+                        .or_default() += 1;
                 }
             }
             let mut best: HashMap<(u32, i8, u32), u64> = HashMap::new();
@@ -278,14 +343,20 @@ fn main() {
             }
             scores.push(recovered as f64 / eligible.max(1) as f64);
         }
-        println!("  {:<34} {:>10.4} {:>16.4} {:>22.4}", run.name, scores[0], scores[1], scores[2]);
+        println!(
+            "  {:<34} {:>10.4} {:>16.4} {:>22.4}",
+            run.name, scores[0], scores[1], scores[2]
+        );
     }
 
     // ---------- bridges ----------
     let hasher = &experiment.engine.hasher;
     for run in [&runs[1], &runs[3]] {
         let t = run.threshold;
-        println!("\n================ bridges in {} ================", run.name);
+        println!(
+            "\n================ bridges in {} ================",
+            run.name
+        );
         let mut members_of: HashMap<i64, Vec<usize>> = HashMap::new();
         for id in 0..n_ids {
             if run.cluster_of[id] >= 0 {
@@ -331,9 +402,12 @@ fn main() {
             let members = &members_of[&c];
             let k = members.len();
             let mut vectors = vec![0.0f32; k * dim];
-            vectors.par_chunks_exact_mut(dim).zip(members.par_iter()).for_each(|(buf, &id)| {
-                hasher.into_vector_native(spectrum_of(id).spectrum.peaks.as_slice(), true, buf);
-            });
+            vectors
+                .par_chunks_exact_mut(dim)
+                .zip(members.par_iter())
+                .for_each(|(buf, &id)| {
+                    hasher.into_vector_native(spectrum_of(id).spectrum.peaks.as_slice(), true, buf);
+                });
             let adj: Vec<Vec<u32>> = (0..k)
                 .into_par_iter()
                 .map(|i| {
@@ -352,7 +426,12 @@ fn main() {
             let (a_seq, b_seq) = (&peptides[pa as usize], &peptides[pb as usize]);
             let fractions: Vec<(f32, f32)> = members
                 .par_iter()
-                .map(|&id| (explained(spectrum_of(id), a_seq, fragment_tolerance), explained(spectrum_of(id), b_seq, fragment_tolerance)))
+                .map(|&id| {
+                    (
+                        explained(spectrum_of(id), a_seq, fragment_tolerance),
+                        explained(spectrum_of(id), b_seq, fragment_tolerance),
+                    )
+                })
                 .collect();
             let sources: Vec<usize> = (0..k).filter(|&i| identity[members[i]] == pa).collect();
             let targets: Vec<bool> = (0..k).map(|i| identity[members[i]] == pb).collect();
@@ -380,7 +459,9 @@ fn main() {
             };
             for (i, &id) in members.iter().enumerate() {
                 if identity[id] == pb {
-                    let entry = foreign.entry(look_of(fractions[i].0, fractions[i].1)).or_default();
+                    let entry = foreign
+                        .entry(look_of(fractions[i].0, fractions[i].1))
+                        .or_default();
                     entry.0 += 1;
                     entry.1 += sources.len() as f64;
                 }
@@ -388,7 +469,10 @@ fn main() {
 
             let mut removed = vec![false; k];
             let Some(path) = shortest_path(&adj, &sources, &targets, &removed) else {
-                kinds.entry("no chain found at this threshold").or_default().0 += 1;
+                kinds
+                    .entry("no chain found at this threshold")
+                    .or_default()
+                    .0 += 1;
                 continue;
             };
             // Independent chains: drop the interior of each one found and look again.
@@ -430,7 +514,10 @@ fn main() {
             let looks: Vec<&str> = path.iter().map(|&i| look(i)).collect();
             let kind = if looks.contains(&"both") {
                 "a chimeric spectrum (matches both peptides) is on the chain"
-            } else if looks.windows(2).any(|w| (w[0] == "A" && w[1] == "B") || (w[0] == "B" && w[1] == "A")) {
+            } else if looks
+                .windows(2)
+                .any(|w| (w[0] == "A" && w[1] == "B") || (w[0] == "B" && w[1] == "A"))
+            {
                 "an A-like spectrum links directly to a B-like one"
             } else if looks.contains(&"neither") {
                 "the chain passes through spectra matching neither peptide"
@@ -477,24 +564,44 @@ fn main() {
             100.0 * median(&mut own_all),
             100.0 * median(&mut cross_all)
         );
-        println!("  the foreign (B-labelled) spectra themselves (spectra, share of the A-B wrong pairs they create):");
+        println!(
+            "  the foreign (B-labelled) spectra themselves (spectra, share of the A-B wrong pairs they create):"
+        );
         let foreign_total: f64 = foreign.values().map(|v| v.1).sum();
         let mut rows: Vec<_> = foreign.into_iter().collect();
-        rows.sort_unstable_by(|a, b| b.1 .1.total_cmp(&a.1 .1));
+        rows.sort_unstable_by(|a, b| b.1.1.total_cmp(&a.1.1));
         for (name, (n, wrong)) in rows {
-            println!("    {n:>5} spectra  {:>5.1}%  {name}", 100.0 * wrong / foreign_total.max(1.0));
+            println!(
+                "    {n:>5} spectra  {:>5.1}%  {name}",
+                100.0 * wrong / foreign_total.max(1.0)
+            );
         }
         println!("  what joins A to B (clusters, share of audited wrong pairs):");
         let mut rows: Vec<_> = kinds.into_iter().collect();
-        rows.sort_unstable_by(|a, b| b.1 .1.total_cmp(&a.1 .1));
+        rows.sort_unstable_by(|a, b| b.1.1.total_cmp(&a.1.1));
         for (name, (n, wrong)) in rows {
-            println!("    {n:>4} clusters  {:>5.1}%  {name}", 100.0 * wrong / covered.max(1.0));
+            println!(
+                "    {n:>4} clusters  {:>5.1}%  {name}",
+                100.0 * wrong / covered.max(1.0)
+            );
         }
         let mut rows: Vec<_> = lengths.into_iter().collect();
         rows.sort_unstable();
-        println!("  links on the shortest A-B chain: {}", rows.iter().map(|(l, n)| format!("{l} links x{n}")).collect::<Vec<_>>().join(", "));
+        println!(
+            "  links on the shortest A-B chain: {}",
+            rows.iter()
+                .map(|(l, n)| format!("{l} links x{n}"))
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
         let mut rows: Vec<_> = bridge_counts.into_iter().collect();
         rows.sort_unstable();
-        println!("  redundancy: {}", rows.iter().map(|(l, n)| format!("{l} x{n}")).collect::<Vec<_>>().join(", "));
+        println!(
+            "  redundancy: {}",
+            rows.iter()
+                .map(|(l, n)| format!("{l} x{n}"))
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
     }
 }

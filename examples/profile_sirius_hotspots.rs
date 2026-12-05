@@ -19,7 +19,10 @@ fn extract_formula_from_inchi(inchi: &str) -> Option<Formula> {
 
 fn main() {
     let gnps_path_arg = std::env::args().nth(1).unwrap_or_else(|| {
-        eprintln!("usage: {} <GNPS spectral library .mgf>", env!("CARGO_CRATE_NAME"));
+        eprintln!(
+            "usage: {} <GNPS spectral library .mgf>",
+            env!("CARGO_CRATE_NAME")
+        );
         std::process::exit(2)
     });
     let gnps_path = gnps_path_arg.as_str();
@@ -28,7 +31,9 @@ fn main() {
     println!("=========================================================================\n");
 
     let mut parser = MgfParser::default();
-    let records = parser.parse_file(gnps_path).expect("Failed to parse ALL_GNPS.mgf");
+    let records = parser
+        .parse_file(gnps_path)
+        .expect("Failed to parse ALL_GNPS.mgf");
 
     let target_count = 500;
     let mut eval_spectra = Vec::new();
@@ -52,7 +57,10 @@ fn main() {
         };
 
         let exact_mass = true_formula.exact_mass();
-        if !(100.0..=650.0).contains(&exact_mass) || record.peaks().len() < 3 || record.peaks().len() > 100 {
+        if !(100.0..=650.0).contains(&exact_mass)
+            || record.peaks().len() < 3
+            || record.peaks().len() > 100
+        {
             continue;
         }
 
@@ -77,7 +85,12 @@ fn main() {
             continue;
         }
 
-        let max_int = record.peaks().iter().map(|p| p.intensity).fold(0.0f32, f32::max).max(1e-6);
+        let max_int = record
+            .peaks()
+            .iter()
+            .map(|p| p.intensity)
+            .fold(0.0f32, f32::max)
+            .max(1e-6);
         let mut clean_peaks: Vec<Peak> = record
             .peaks()
             .iter()
@@ -95,7 +108,10 @@ fn main() {
         eval_spectra.push((true_formula, pepmass, adduct, clean_peaks));
     }
 
-    println!("Profiling {} real GNPS spectra in single-threaded mode...\n", eval_spectra.len());
+    println!(
+        "Profiling {} real GNPS spectra in single-threaded mode...\n",
+        eval_spectra.len()
+    );
 
     let rules = ChemicalRules::default();
     let tolerance = MassTolerance::Ppm(15.0);
@@ -158,7 +174,10 @@ fn main() {
 
         // 3. Fragment Peak Decomposition
         let t2 = Instant::now();
-        let precomputed_peaks = tree_builder.annotator.annotate_peaks(peaks, &max_formula, tolerance);
+        let precomputed_peaks =
+            tree_builder
+                .annotator
+                .annotate_peaks(peaks, &max_formula, tolerance);
         time_fragment_decomp_us += t2.elapsed().as_micros();
         total_peaks_decomposed += peaks.len();
 
@@ -185,7 +204,8 @@ fn main() {
 
             // Build Graph Vertices & Edges
             let t4 = Instant::now();
-            let tree = tree_builder.build_tree_from_annotated(cand, *pepmass, peaks, &filtered_peaks);
+            let tree =
+                tree_builder.build_tree_from_annotated(cand, *pepmass, peaks, &filtered_peaks);
             time_dag_dp_solve_us += t4.elapsed().as_micros();
             total_edges_evaluated += tree.edges.len();
         }
@@ -197,7 +217,10 @@ fn main() {
     let total_us_f = time_total_us as f64;
 
     println!("=========================================================================");
-    println!("                    EXECUTION BREAKDOWN (N = {})", eval_spectra.len());
+    println!(
+        "                    EXECUTION BREAKDOWN (N = {})",
+        eval_spectra.len()
+    );
     println!("=========================================================================");
     println!(
         "{:<35} | {:<12} | {:<12} | {:<10}",

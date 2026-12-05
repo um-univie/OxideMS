@@ -9,10 +9,11 @@
 
 use oxidems_lib::sirius::fingerprint::{
     BinaryFingerprint, FingerprintDictionary, FingerprintPredictor, FingerprintSearcher,
-    PredictedFingerprint, StructureCandidate, TOTAL_BITS, TOTAL_FEATURES,
-    TreeFeatureExtractor,
+    PredictedFingerprint, StructureCandidate, TOTAL_BITS, TOTAL_FEATURES, TreeFeatureExtractor,
 };
-use oxidems_lib::sirius::{Adduct, ChemicalRules, Formula, FragmentationTreeBuilder, TreeSolverConfig};
+use oxidems_lib::sirius::{
+    Adduct, ChemicalRules, Formula, FragmentationTreeBuilder, TreeSolverConfig,
+};
 use oxidems_lib::spectrum::Peak;
 use oxidems_lib::workflow::MassTolerance;
 use std::collections::{HashMap, HashSet};
@@ -52,7 +53,11 @@ fn load_msp_dataset(path: &Path, max_samples: usize) -> Vec<MspSample> {
         let line = line.trim();
 
         if line.is_empty() {
-            if !cur_smiles.is_empty() && !cur_formula.is_empty() && cur_peaks.len() >= 3 && cur_mz > 0.0 {
+            if !cur_smiles.is_empty()
+                && !cur_formula.is_empty()
+                && cur_peaks.len() >= 3
+                && cur_mz > 0.0
+            {
                 if let Ok(formula) = Formula::from_str(&cur_formula) {
                     if (50.0..=800.0).contains(&formula.exact_mass()) {
                         samples.push(MspSample {
@@ -93,13 +98,17 @@ fn load_msp_dataset(path: &Path, max_samples: usize) -> Vec<MspSample> {
         } else if line.starts_with("Comments:") {
             if let Some(idx) = line.find("SMILES=") {
                 let rest = &line[idx + 7..];
-                let end = rest.find('"').or_else(|| rest.find(' ')).unwrap_or(rest.len());
+                let end = rest
+                    .find('"')
+                    .or_else(|| rest.find(' '))
+                    .unwrap_or(rest.len());
                 cur_smiles = rest[..end].trim().to_string();
             }
         } else if line.chars().next().map_or(false, |c| c.is_ascii_digit()) {
             let parts: Vec<&str> = line.split_whitespace().collect();
             if parts.len() >= 2 {
-                if let (Ok(mz), Ok(intensity)) = (parts[0].parse::<f64>(), parts[1].parse::<f32>()) {
+                if let (Ok(mz), Ok(intensity)) = (parts[0].parse::<f64>(), parts[1].parse::<f32>())
+                {
                     if mz > 0.0 && intensity > 0.0 {
                         cur_peaks.push(Peak { mz, intensity });
                     }
@@ -146,12 +155,24 @@ fn run_experiment_1_collision_analysis(trees: &[oxidems_lib::sirius::tree::Fragm
         }
     }
 
-    println!("  Total Unique Fragment Formulas Observed:     {:>6}", unique_fragments.len());
-    println!("  Total Unique Neutral Loss Formulas Observed: {:>6}", unique_losses.len());
-    println!("  Total Unique Root Loss Formulas Observed:    {:>6}", unique_root_losses.len());
+    println!(
+        "  Total Unique Fragment Formulas Observed:     {:>6}",
+        unique_fragments.len()
+    );
+    println!(
+        "  Total Unique Neutral Loss Formulas Observed: {:>6}",
+        unique_losses.len()
+    );
+    println!(
+        "  Total Unique Root Loss Formulas Observed:    {:>6}",
+        unique_root_losses.len()
+    );
 
     let bucket_sizes = [256, 512, 1024, 2048, 4096, 8192];
-    println!("\n  {:<12} | {:<18} | {:<18} | {:<18}", "Bucket Size", "Frag Collision %", "Loss Collision %", "RootLoss Collision %");
+    println!(
+        "\n  {:<12} | {:<18} | {:<18} | {:<18}",
+        "Bucket Size", "Frag Collision %", "Loss Collision %", "RootLoss Collision %"
+    );
     println!("  {:-<75}", "");
 
     for &b in &bucket_sizes {
@@ -160,7 +181,11 @@ fn run_experiment_1_collision_analysis(trees: &[oxidems_lib::sirius::tree::Fragm
             let h = hash_formula_raw(f, 0x4652_4147, b);
             *frag_buckets.entry(h).or_insert(0usize) += 1;
         }
-        let frag_colliding = frag_buckets.values().filter(|&&c| c > 1).map(|&c| c - 1).sum::<usize>();
+        let frag_colliding = frag_buckets
+            .values()
+            .filter(|&&c| c > 1)
+            .map(|&c| c - 1)
+            .sum::<usize>();
         let frag_rate = (frag_colliding as f64 / unique_fragments.len() as f64) * 100.0;
 
         let mut loss_buckets = HashMap::new();
@@ -168,7 +193,11 @@ fn run_experiment_1_collision_analysis(trees: &[oxidems_lib::sirius::tree::Fragm
             let h = hash_formula_raw(f, 0x4C4F_5353, b);
             *loss_buckets.entry(h).or_insert(0usize) += 1;
         }
-        let loss_colliding = loss_buckets.values().filter(|&&c| c > 1).map(|&c| c - 1).sum::<usize>();
+        let loss_colliding = loss_buckets
+            .values()
+            .filter(|&&c| c > 1)
+            .map(|&c| c - 1)
+            .sum::<usize>();
         let loss_rate = (loss_colliding as f64 / unique_losses.len() as f64) * 100.0;
 
         let mut root_buckets = HashMap::new();
@@ -176,11 +205,18 @@ fn run_experiment_1_collision_analysis(trees: &[oxidems_lib::sirius::tree::Fragm
             let h = hash_formula_raw(f, 0x524F_4F54, b);
             *root_buckets.entry(h).or_insert(0usize) += 1;
         }
-        let root_colliding = root_buckets.values().filter(|&&c| c > 1).map(|&c| c - 1).sum::<usize>();
+        let root_colliding = root_buckets
+            .values()
+            .filter(|&&c| c > 1)
+            .map(|&c| c - 1)
+            .sum::<usize>();
         let root_rate = (root_colliding as f64 / unique_root_losses.len() as f64) * 100.0;
 
         let marker = if b == 256 { " (Current Baseline)" } else { "" };
-        println!("  {:<12} | {:>16.1}% | {:>16.1}% | {:>16.1}%{}", b, frag_rate, loss_rate, root_rate, marker);
+        println!(
+            "  {:<12} | {:>16.1}% | {:>16.1}% | {:>16.1}%{}",
+            b, frag_rate, loss_rate, root_rate, marker
+        );
     }
 }
 
@@ -220,11 +256,27 @@ fn run_experiment_2_intensity_scaling(trees: &[oxidems_lib::sirius::tree::Fragme
     let avg_log_max = log_maxs.iter().sum::<f32>() / log_maxs.len() as f32;
 
     println!("  Average Peak Intensity Accumulation per Bucket:");
-    println!("    • Linear Intensity:      {:.3}  (Relative dynamic skew: {:.1}x)", avg_lin_max, avg_lin_max / 0.05);
-    println!("    • Square-Root (√I):      {:.3}  (Relative dynamic skew: {:.1}x)", avg_sqrt_max, avg_sqrt_max / 0.22);
-    println!("    • Logarithmic ln(1+I):   {:.3}  (Relative dynamic skew: {:.1}x)", avg_log_max, avg_log_max / 0.05);
-    println!("\n  Key finding: Linear accumulation creates severe gradient skew where single intense peaks dominate");
-    println!("  while subtle diagnostic fragment ions with 5-10% intensity contribute < 1/20th the gradient magnitude.");
+    println!(
+        "    • Linear Intensity:      {:.3}  (Relative dynamic skew: {:.1}x)",
+        avg_lin_max,
+        avg_lin_max / 0.05
+    );
+    println!(
+        "    • Square-Root (√I):      {:.3}  (Relative dynamic skew: {:.1}x)",
+        avg_sqrt_max,
+        avg_sqrt_max / 0.22
+    );
+    println!(
+        "    • Logarithmic ln(1+I):   {:.3}  (Relative dynamic skew: {:.1}x)",
+        avg_log_max,
+        avg_log_max / 0.05
+    );
+    println!(
+        "\n  Key finding: Linear accumulation creates severe gradient skew where single intense peaks dominate"
+    );
+    println!(
+        "  while subtle diagnostic fragment ions with 5-10% intensity contribute < 1/20th the gradient magnitude."
+    );
 }
 
 fn run_experiment_3_reliability_weighting_database_search(
@@ -238,21 +290,25 @@ fn run_experiment_3_reliability_weighting_database_search(
 
     let extractor = TreeFeatureExtractor::new();
     // The layout the predictor was trained in; ground truth has to be computed in it.
-    let dict = FingerprintSearcher::for_predictor(predictor).dictionary().clone();
+    let dict = FingerprintSearcher::for_predictor(predictor)
+        .dictionary()
+        .clone();
     let layout = &dict;
 
     // 1. Build formula isomer index
-    let mut db_by_formula: HashMap<Formula, Vec<(String, String, BinaryFingerprint)>> = HashMap::new();
+    let mut db_by_formula: HashMap<Formula, Vec<(String, String, BinaryFingerprint)>> =
+        HashMap::new();
     let mut seen_smiles = HashSet::new();
 
     for sample in samples {
         if let Some(fp_bits) = layout.ground_truth_fingerprint(&sample.smiles) {
             if seen_smiles.insert(sample.smiles.clone()) {
                 let fp = BinaryFingerprint::from_bits(fp_bits);
-                db_by_formula
-                    .entry(sample.formula)
-                    .or_default()
-                    .push((sample.name.clone(), sample.smiles.clone(), fp));
+                db_by_formula.entry(sample.formula).or_default().push((
+                    sample.name.clone(),
+                    sample.smiles.clone(),
+                    fp,
+                ));
             }
         }
     }
@@ -279,16 +335,30 @@ fn run_experiment_3_reliability_weighting_database_search(
     }
 
     let n_eval = total_samples_tested as f32;
-    let bit_accuracies: Vec<f32> = bit_correct_counts.iter().map(|&c| c as f32 / n_eval).collect();
+    let bit_accuracies: Vec<f32> = bit_correct_counts
+        .iter()
+        .map(|&c| c as f32 / n_eval)
+        .collect();
 
     let avg_acc = bit_accuracies.iter().sum::<f32>() / TOTAL_BITS as f32;
     let high_conf_bits = bit_accuracies.iter().filter(|&&a| a >= 0.90).count();
     let low_conf_bits = bit_accuracies.iter().filter(|&&a| a < 0.70).count();
 
     println!("  Fingerprint Bit Predictability Distribution across 2,214 Bits:");
-    println!("    • Mean Bit Accuracy:                  {:.2}%", avg_acc * 100.0);
-    println!("    • High Confidence Bits (≥ 90% acc):   {} ({:.1}%)", high_conf_bits, high_conf_bits as f32 / TOTAL_BITS as f32 * 100.0);
-    println!("    • Low Confidence Bits (< 70% acc):    {} ({:.1}%)", low_conf_bits, low_conf_bits as f32 / TOTAL_BITS as f32 * 100.0);
+    println!(
+        "    • Mean Bit Accuracy:                  {:.2}%",
+        avg_acc * 100.0
+    );
+    println!(
+        "    • High Confidence Bits (≥ 90% acc):   {} ({:.1}%)",
+        high_conf_bits,
+        high_conf_bits as f32 / TOTAL_BITS as f32 * 100.0
+    );
+    println!(
+        "    • Low Confidence Bits (< 70% acc):    {} ({:.1}%)",
+        low_conf_bits,
+        low_conf_bits as f32 / TOTAL_BITS as f32 * 100.0
+    );
 
     // 3. Compare retrieval under:
     // A) Standard Uniform ModPlatt (w_i = 1.0)
@@ -348,27 +418,61 @@ fn run_experiment_3_reliability_weighting_database_search(
             .collect();
         weighted_scores.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap());
 
-        let true_cand_idx = cands.iter().position(|(_, s, _)| s == &sample.smiles).unwrap();
+        let true_cand_idx = cands
+            .iter()
+            .position(|(_, s, _)| s == &sample.smiles)
+            .unwrap();
 
-        let u_rank = uniform_scores.iter().position(|(idx, _)| *idx == true_cand_idx).unwrap() + 1;
-        let w_rank = weighted_scores.iter().position(|(idx, _)| *idx == true_cand_idx).unwrap() + 1;
+        let u_rank = uniform_scores
+            .iter()
+            .position(|(idx, _)| *idx == true_cand_idx)
+            .unwrap()
+            + 1;
+        let w_rank = weighted_scores
+            .iter()
+            .position(|(idx, _)| *idx == true_cand_idx)
+            .unwrap()
+            + 1;
 
-        if u_rank == 1 { uniform_top1 += 1; }
-        if u_rank <= 3 { uniform_top3 += 1; }
-        if w_rank == 1 { weighted_top1 += 1; }
-        if w_rank <= 3 { weighted_top3 += 1; }
+        if u_rank == 1 {
+            uniform_top1 += 1;
+        }
+        if u_rank <= 3 {
+            uniform_top3 += 1;
+        }
+        if w_rank == 1 {
+            weighted_top1 += 1;
+        }
+        if w_rank <= 3 {
+            weighted_top3 += 1;
+        }
 
         queries_evaluated += 1;
     }
 
     let q_f = queries_evaluated as f64;
-    println!("\n  Database Isomer Ranking Comparison ({} Multi-Isomer Queries):", queries_evaluated);
-    println!("    • Uniform ModPlatt (Baseline):     Top-1: {:>5.1}% ({}/{})  |  Top-3: {:>5.1}% ({}/{})",
-        (uniform_top1 as f64 / q_f) * 100.0, uniform_top1, queries_evaluated,
-        (uniform_top3 as f64 / q_f) * 100.0, uniform_top3, queries_evaluated);
-    println!("    • Reliability-Weighted ModPlatt:   Top-1: {:>5.1}% ({}/{})  |  Top-3: {:>5.1}% ({}/{})",
-        (weighted_top1 as f64 / q_f) * 100.0, weighted_top1, queries_evaluated,
-        (weighted_top3 as f64 / q_f) * 100.0, weighted_top3, queries_evaluated);
+    println!(
+        "\n  Database Isomer Ranking Comparison ({} Multi-Isomer Queries):",
+        queries_evaluated
+    );
+    println!(
+        "    • Uniform ModPlatt (Baseline):     Top-1: {:>5.1}% ({}/{})  |  Top-3: {:>5.1}% ({}/{})",
+        (uniform_top1 as f64 / q_f) * 100.0,
+        uniform_top1,
+        queries_evaluated,
+        (uniform_top3 as f64 / q_f) * 100.0,
+        uniform_top3,
+        queries_evaluated
+    );
+    println!(
+        "    • Reliability-Weighted ModPlatt:   Top-1: {:>5.1}% ({}/{})  |  Top-3: {:>5.1}% ({}/{})",
+        (weighted_top1 as f64 / q_f) * 100.0,
+        weighted_top1,
+        queries_evaluated,
+        (weighted_top3 as f64 / q_f) * 100.0,
+        weighted_top3,
+        queries_evaluated
+    );
 }
 
 fn main() {
@@ -381,7 +485,10 @@ fn main() {
 
     println!("Loading authentic MS/MS spectra from {}...", msp_path);
     let samples = load_msp_dataset(Path::new(msp_path), 600);
-    println!("  Loaded {} valid reference standards with formulas & SMILES.", samples.len());
+    println!(
+        "  Loaded {} valid reference standards with formulas & SMILES.",
+        samples.len()
+    );
 
     println!("Solving MAP fragmentation trees...");
     let t_solve = Instant::now();
@@ -389,7 +496,11 @@ fn main() {
     let mut valid_trees = Vec::new();
 
     for sample in samples {
-        let adduct = if sample.charge < 0 { Adduct::deprotonated() } else { Adduct::protonated() };
+        let adduct = if sample.charge < 0 {
+            Adduct::deprotonated()
+        } else {
+            Adduct::protonated()
+        };
         let config = TreeSolverConfig {
             tolerance: MassTolerance::Ppm(20.0),
             adduct,
@@ -402,7 +513,11 @@ fn main() {
             valid_trees.push(tree);
         }
     }
-    println!("  Solved {} fragmentation trees in {:.2}s", valid_trees.len(), t_solve.elapsed().as_secs_f64());
+    println!(
+        "  Solved {} fragmentation trees in {:.2}s",
+        valid_trees.len(),
+        t_solve.elapsed().as_secs_f64()
+    );
 
     // Experiment 1: Collision Analysis
     run_experiment_1_collision_analysis(&valid_trees);
@@ -414,6 +529,10 @@ fn main() {
     if Path::new(model_path).exists() {
         let mut f = File::open(model_path).unwrap();
         let predictor = FingerprintPredictor::load_weights(&mut f).unwrap();
-        run_experiment_3_reliability_weighting_database_search(&predictor, &valid_samples, &valid_trees);
+        run_experiment_3_reliability_weighting_database_search(
+            &predictor,
+            &valid_samples,
+            &valid_trees,
+        );
     }
 }

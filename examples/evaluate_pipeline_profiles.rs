@@ -1,8 +1,10 @@
 //! Evaluate the application's exact profile implementations, with per-candidate diagnostics.
 //! Usage: evaluate_pipeline_profiles INPUT.mgf OUTPUT.jsonl [LIMIT=200]
 use oxidems_lib::io::mgf::MgfParser;
+use oxidems_lib::sirius::workflow::{
+    AnnotationProfile, SiriusClusteringWorkflow, SiriusWorkflowConfig,
+};
 use oxidems_lib::sirius::{Adduct, Formula};
-use oxidems_lib::sirius::workflow::{AnnotationProfile, SiriusClusteringWorkflow, SiriusWorkflowConfig};
 use rayon::prelude::*;
 use std::io::Write;
 use std::time::Instant;
@@ -14,16 +16,41 @@ fn main() {
     let limit: usize = args.get(3).map(|s| s.parse().unwrap()).unwrap_or(200);
     let mut parser = MgfParser::default();
     let records = parser.parse_file(input).expect("read MGF");
-    let mut selected: Vec<_> = records.iter().filter_map(|record| {
-        let formula: Formula = record.get_metadata("TRUEFORMULA").or(record.get_metadata("FORMULA"))?.parse().ok()?;
-        let mz: f64 = record.get_metadata("PEPMASS")?.split_whitespace().next()?.parse().ok()?;
-        let name = record.get_metadata("NAME").or(record.get_metadata("TITLE")).unwrap_or("");
-        Some((xxhash_rust::xxh32::xxh32(name.as_bytes(), 57), record, formula, mz))
-    }).collect();
+    let mut selected: Vec<_> = records
+        .iter()
+        .filter_map(|record| {
+            let formula: Formula = record
+                .get_metadata("TRUEFORMULA")
+                .or(record.get_metadata("FORMULA"))?
+                .parse()
+                .ok()?;
+            let mz: f64 = record
+                .get_metadata("PEPMASS")?
+                .split_whitespace()
+                .next()?
+                .parse()
+                .ok()?;
+            let name = record
+                .get_metadata("NAME")
+                .or(record.get_metadata("TITLE"))
+                .unwrap_or("");
+            Some((
+                xxhash_rust::xxh32::xxh32(name.as_bytes(), 57),
+                record,
+                formula,
+                mz,
+            ))
+        })
+        .collect();
     selected.sort_by_key(|r| r.0);
-    if limit > 0 { selected.truncate(limit); }
+    if limit > 0 {
+        selected.truncate(limit);
+    }
     let profiles = [AnnotationProfile::FastV1, AnnotationProfile::AccurateV1];
-    let workflows: Vec<_> = profiles.iter().map(|&p| SiriusClusteringWorkflow::new(SiriusWorkflowConfig::for_profile(p))).collect();
+    let workflows: Vec<_> = profiles
+        .iter()
+        .map(|&p| SiriusClusteringWorkflow::new(SiriusWorkflowConfig::for_profile(p)))
+        .collect();
     let results: Vec<_> = selected.par_iter().map(|(_, record, truth, mz)| {
         let negative = record.get_charge() < 0 || record.get_metadata("IONMODE").is_some_and(|s| s.eq_ignore_ascii_case("negative"));
         let adduct = record.get_metadata("ADDUCT").and_then(|s| s.parse::<Adduct>().ok())
@@ -56,6 +83,11 @@ fn main() {
             "arms": arms})
     }).collect();
     let mut writer = std::io::BufWriter::new(std::fs::File::create(output).unwrap());
-    for result in &results { writeln!(writer, "{result}").unwrap(); }
-    println!("wrote {} spectra to {output}; timings include candidate generation and tree search", results.len());
+    for result in &results {
+        writeln!(writer, "{result}").unwrap();
+    }
+    println!(
+        "wrote {} spectra to {output}; timings include candidate generation and tree search",
+        results.len()
+    );
 }

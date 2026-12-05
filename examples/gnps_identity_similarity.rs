@@ -20,7 +20,7 @@
 
 use oxidems_lib::io::mgf::MgfParser;
 use oxidems_lib::spectrum::BinnedSpectrumConfig;
-use oxidems_lib::workflow::{RemovePrecursor, MassTolerance, WorkFlowManager};
+use oxidems_lib::workflow::{MassTolerance, RemovePrecursor, WorkFlowManager};
 use std::collections::HashMap;
 use std::fs;
 
@@ -95,10 +95,16 @@ fn main() {
             }
         }
     }
-    eprintln!("{} distinct InChIKeys matched to at least one spectrum", groups.len());
+    eprintln!(
+        "{} distinct InChIKeys matched to at least one spectrum",
+        groups.len()
+    );
 
     groups.retain(|_, v| v.len() >= 2);
-    eprintln!("{} InChIKeys have 2+ spectra (usable for pairwise comparison)", groups.len());
+    eprintln!(
+        "{} InChIKeys have 2+ spectra (usable for pairwise comparison)",
+        groups.len()
+    );
 
     let config = BinnedSpectrumConfig {
         bin_width: BIN_WIDTH,
@@ -183,7 +189,9 @@ fn main() {
         );
     }
 
-    println!("\n=== Fraction of multi-spectrum InChIKeys with AT LEAST ONE qualifying pair (best case) ===");
+    println!(
+        "\n=== Fraction of multi-spectrum InChIKeys with AT LEAST ONE qualifying pair (best case) ==="
+    );
     for (idx, eps) in EPS_VALUES.iter().enumerate() {
         println!(
             "eps={eps:.2}: {}/{groups_processed} groups ({:.2}%) have >=1 pair clearing the threshold",

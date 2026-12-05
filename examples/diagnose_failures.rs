@@ -50,7 +50,11 @@ fn build_ground_truth() -> HashMap<&'static str, (&'static str, &'static str)> {
 }
 
 fn clean_spectrum(peaks: &[Peak], precursor_mz: f64, max_peaks: usize) -> Vec<Peak> {
-    let max_int = peaks.iter().map(|p| p.intensity).fold(0.0f32, f32::max).max(1e-6);
+    let max_int = peaks
+        .iter()
+        .map(|p| p.intensity)
+        .fold(0.0f32, f32::max)
+        .max(1e-6);
     let mut clean: Vec<Peak> = peaks
         .iter()
         .filter(|p| (p.intensity / max_int) >= 0.005)
@@ -70,7 +74,9 @@ fn main() {
 
     let ground_truth = build_ground_truth();
     let mut parser = MgfParser::default();
-    let records = parser.parse_file("test_files/gnps_eval_100.mgf").expect("Failed to parse MGF");
+    let records = parser
+        .parse_file("test_files/gnps_eval_100.mgf")
+        .expect("Failed to parse MGF");
 
     let gen_chnops = FormulaGenerator::chnops();
     let tolerance = MassTolerance::Ppm(15.0);
@@ -147,7 +153,11 @@ fn main() {
         let mut ranked: Vec<(Formula, FragmentationTree)> = scored_trees;
         ranked.sort_by(|a, b| b.1.total_score.total_cmp(&a.1.total_score));
 
-        let rank = ranked.iter().position(|(f, _)| *f == true_formula).map(|p| p + 1).unwrap_or(999);
+        let rank = ranked
+            .iter()
+            .position(|(f, _)| *f == true_formula)
+            .map(|p| p + 1)
+            .unwrap_or(999);
 
         // Only show failures
         if rank == 1 {
@@ -156,10 +166,27 @@ fn main() {
 
         println!("═══════════════════════════════════════════════════════════════════════════");
         println!("  COMPOUND: {} ({})", base_name, ionmode);
-        println!("  Precursor m/z: {:.6}  |  Neutral mass: {:.6}  |  True exact mass: {:.6}", pepmass, neutral_mass, exact_mass);
-        println!("  Mass error: {:.4} Da = {:.2} ppm", (neutral_mass - exact_mass).abs(), ((neutral_mass - exact_mass).abs() / neutral_mass) * 1e6);
-        println!("  True formula: {}  |  Rank: #{}  |  Oracle: {}  |  Total candidates: {}", true_formula, rank, oracle, candidate_precursors.len());
-        println!("  Clean peaks: {} (from {} raw)", clean_peaks.len(), record.peaks().len());
+        println!(
+            "  Precursor m/z: {:.6}  |  Neutral mass: {:.6}  |  True exact mass: {:.6}",
+            pepmass, neutral_mass, exact_mass
+        );
+        println!(
+            "  Mass error: {:.4} Da = {:.2} ppm",
+            (neutral_mass - exact_mass).abs(),
+            ((neutral_mass - exact_mass).abs() / neutral_mass) * 1e6
+        );
+        println!(
+            "  True formula: {}  |  Rank: #{}  |  Oracle: {}  |  Total candidates: {}",
+            true_formula,
+            rank,
+            oracle,
+            candidate_precursors.len()
+        );
+        println!(
+            "  Clean peaks: {} (from {} raw)",
+            clean_peaks.len(),
+            record.peaks().len()
+        );
         println!();
 
         // Show top-3 ranked formulas vs true formula
@@ -169,9 +196,18 @@ fn main() {
             let prior = scorer.score_prior(formula);
             let is_correct = *formula == true_formula;
             let marker = if is_correct { " ← CORRECT" } else { "" };
-            println!("  #{}: {} (mass err: {:.2} ppm, prior: {:.2}, tree: {:.2}, expl: {:.1}%, peaks: {}/{}){}",
-                i + 1, formula, mass_err_ppm, prior, tree.total_score,
-                tree.explained_intensity * 100.0, tree.explained_peaks, tree.total_peaks, marker);
+            println!(
+                "  #{}: {} (mass err: {:.2} ppm, prior: {:.2}, tree: {:.2}, expl: {:.1}%, peaks: {}/{}){}",
+                i + 1,
+                formula,
+                mass_err_ppm,
+                prior,
+                tree.total_score,
+                tree.explained_intensity * 100.0,
+                tree.explained_peaks,
+                tree.total_peaks,
+                marker
+            );
 
             // Show tree structure
             for line in tree.format_tree().lines().take(12) {
@@ -186,9 +222,17 @@ fn main() {
             let prior = scorer.score_prior(tf);
             let mass_err_ppm = ((tf.exact_mass() - neutral_mass).abs() / neutral_mass) * 1e6;
             println!("  ── True Formula (Rank #{}) ──", rank);
-            println!("  #{}: {} (mass err: {:.2} ppm, prior: {:.2}, tree: {:.2}, expl: {:.1}%, peaks: {}/{})",
-                rank, tf, mass_err_ppm, prior, ttree.total_score,
-                ttree.explained_intensity * 100.0, ttree.explained_peaks, ttree.total_peaks);
+            println!(
+                "  #{}: {} (mass err: {:.2} ppm, prior: {:.2}, tree: {:.2}, expl: {:.1}%, peaks: {}/{})",
+                rank,
+                tf,
+                mass_err_ppm,
+                prior,
+                ttree.total_score,
+                ttree.explained_intensity * 100.0,
+                ttree.explained_peaks,
+                ttree.total_peaks
+            );
             for line in ttree.format_tree().lines().take(8) {
                 println!("      {}", line);
             }
@@ -204,22 +248,61 @@ fn main() {
             let wrong_prior = scorer.score_prior(wrong_f);
             let right_prior = scorer.score_prior(right_f);
 
-            println!("  ── Score Breakdown: Why #{} beats #{} ──", wrong_f, right_f);
-            println!("    Component            | Wrong (#1)     | Correct (#{})", rank);
+            println!(
+                "  ── Score Breakdown: Why #{} beats #{} ──",
+                wrong_f, right_f
+            );
+            println!(
+                "    Component            | Wrong (#1)     | Correct (#{})",
+                rank
+            );
             println!("    ---------------------|----------------|----------------");
-            println!("    Tree score            | {:>14.3} | {:>14.3}", wrong_t.total_score, right_t.total_score);
-            println!("    Prior score            | {:>14.3} | {:>14.3}", wrong_prior, right_prior);
-            println!("    Explained intensity    | {:>13.1}% | {:>13.1}%", wrong_t.explained_intensity * 100.0, right_t.explained_intensity * 100.0);
-            println!("    Explained peaks        | {:>14} | {:>14}", wrong_t.explained_peaks, right_t.explained_peaks);
-            println!("    Delta tree score       | {:>+14.3} |", wrong_t.total_score - right_t.total_score);
-            println!("    Delta prior            | {:>+14.3} |", wrong_prior - right_prior);
+            println!(
+                "    Tree score            | {:>14.3} | {:>14.3}",
+                wrong_t.total_score, right_t.total_score
+            );
+            println!(
+                "    Prior score            | {:>14.3} | {:>14.3}",
+                wrong_prior, right_prior
+            );
+            println!(
+                "    Explained intensity    | {:>13.1}% | {:>13.1}%",
+                wrong_t.explained_intensity * 100.0,
+                right_t.explained_intensity * 100.0
+            );
+            println!(
+                "    Explained peaks        | {:>14} | {:>14}",
+                wrong_t.explained_peaks, right_t.explained_peaks
+            );
+            println!(
+                "    Delta tree score       | {:>+14.3} |",
+                wrong_t.total_score - right_t.total_score
+            );
+            println!(
+                "    Delta prior            | {:>+14.3} |",
+                wrong_prior - right_prior
+            );
 
             // Check element composition differences
             println!();
-            println!("    Wrong formula elements: C={} H={} N={} O={} P={} S={}",
-                wrong_f.c(), wrong_f.h(), wrong_f.n(), wrong_f.o(), wrong_f.p(), wrong_f.s());
-            println!("    Correct formula elements: C={} H={} N={} O={} P={} S={}",
-                right_f.c(), right_f.h(), right_f.n(), right_f.o(), right_f.p(), right_f.s());
+            println!(
+                "    Wrong formula elements: C={} H={} N={} O={} P={} S={}",
+                wrong_f.c(),
+                wrong_f.h(),
+                wrong_f.n(),
+                wrong_f.o(),
+                wrong_f.p(),
+                wrong_f.s()
+            );
+            println!(
+                "    Correct formula elements: C={} H={} N={} O={} P={} S={}",
+                right_f.c(),
+                right_f.h(),
+                right_f.n(),
+                right_f.o(),
+                right_f.p(),
+                right_f.s()
+            );
 
             let wrong_has_p = wrong_f.p() > 0;
             let right_has_p = right_f.p() > 0;
@@ -234,17 +317,34 @@ fn main() {
             }
         } else {
             println!("  ⚠ TRUE FORMULA NOT IN CANDIDATE LIST (Oracle=NO)");
-            println!("    True formula {} exact mass: {:.6}", true_formula, exact_mass);
+            println!(
+                "    True formula {} exact mass: {:.6}",
+                true_formula, exact_mass
+            );
             println!("    Target neutral mass: {:.6}", neutral_mass);
-            println!("    True elements: C={} H={} N={} O={} P={} S={} Cl={} Br={} F={} I={}",
-                true_formula.c(), true_formula.h(), true_formula.n(), true_formula.o(),
-                true_formula.p(), true_formula.s(), true_formula.cl(), true_formula.br(),
-                true_formula.f(), true_formula.i());
+            println!(
+                "    True elements: C={} H={} N={} O={} P={} S={} Cl={} Br={} F={} I={}",
+                true_formula.c(),
+                true_formula.h(),
+                true_formula.n(),
+                true_formula.o(),
+                true_formula.p(),
+                true_formula.s(),
+                true_formula.cl(),
+                true_formula.br(),
+                true_formula.f(),
+                true_formula.i()
+            );
 
             // Is the formula actually generable by CHNOPS?
-            let has_halogens = true_formula.cl() > 0 || true_formula.br() > 0 || true_formula.f() > 0 || true_formula.i() > 0;
+            let has_halogens = true_formula.cl() > 0
+                || true_formula.br() > 0
+                || true_formula.f() > 0
+                || true_formula.i() > 0;
             if has_halogens {
-                println!("    → HALOGENATED compound! CHNOPS generator cannot produce this formula.");
+                println!(
+                    "    → HALOGENATED compound! CHNOPS generator cannot produce this formula."
+                );
             }
 
             // Check if mass is within tolerance
@@ -256,7 +356,14 @@ fn main() {
 
             // Check if rules reject it
             let valid = rules.is_valid(&true_formula);
-            println!("    ChemicalRules validation: {}", if valid { "PASS" } else { "FAIL — rules reject this formula" });
+            println!(
+                "    ChemicalRules validation: {}",
+                if valid {
+                    "PASS"
+                } else {
+                    "FAIL — rules reject this formula"
+                }
+            );
         }
 
         println!();

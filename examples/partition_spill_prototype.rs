@@ -26,7 +26,12 @@ fn mem_mb(field: &str) -> u64 {
     let status = fs::read_to_string("/proc/self/status").unwrap();
     for line in status.lines() {
         if let Some(rest) = line.strip_prefix(field) {
-            let kb: u64 = rest.trim().trim_end_matches(" kB").trim().parse().unwrap_or(0);
+            let kb: u64 = rest
+                .trim()
+                .trim_end_matches(" kB")
+                .trim()
+                .parse()
+                .unwrap_or(0);
             return kb / 1024;
         }
     }
@@ -49,7 +54,10 @@ fn main() {
         .next()
         .expect("usage: partition_spill_prototype <SPILL_DIR> <FILE_OR_DIR>...");
     let inputs: Vec<String> = args.collect();
-    assert!(!inputs.is_empty(), "need at least one input file or directory");
+    assert!(
+        !inputs.is_empty(),
+        "need at least one input file or directory"
+    );
     let spill_dir = Path::new(&spill_dir);
 
     let t0 = Instant::now();

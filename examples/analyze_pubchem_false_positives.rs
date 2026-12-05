@@ -6,13 +6,13 @@
 //! 3. Database subsetting strategies (Bio/Natural Products vs. Full PubChem) for optimal precision.
 
 use oxidems_lib::io::mgf::MgfParser;
+use oxidems_lib::sirius::Adduct;
 use oxidems_lib::sirius::fingerprint::{
     BinaryFingerprint, FingerprintDictionary, FingerprintPredictor, FingerprintSearcher,
     TreeFeatureExtractor,
 };
 use oxidems_lib::sirius::formula::Formula;
 use oxidems_lib::sirius::solver::{FragmentationTreeBuilder, TreeSolverConfig};
-use oxidems_lib::sirius::Adduct;
 use oxidems_lib::workflow::MassTolerance;
 use std::collections::HashMap;
 use std::fs::File;
@@ -26,7 +26,10 @@ fn molecules_file(name: &str) -> String {
         eprintln!("set OXIDEMS_MOLECULES_DIR to the directory holding {name}");
         std::process::exit(2)
     });
-    std::path::Path::new(&dir).join(name).to_string_lossy().into_owned()
+    std::path::Path::new(&dir)
+        .join(name)
+        .to_string_lossy()
+        .into_owned()
 }
 
 fn main() {
@@ -47,21 +50,52 @@ fn main() {
 
     // Authentic Test Standards with known SMILES and Formulas
     let test_cases = [
-        ("Zapotin", "C19H18O6", "COC1=C(C=C(C=C1)C2=CC(=O)C3=C(O2)C(=C(C=C3OC)OC)OC)OC", 343.1176),
-        ("Xanthoxylin", "C10H12O4", "CC(=O)C1=C(C=C(C=C1OC)OC)O", 197.0808),
-        ("Tricetin", "C15H10O7", "C1=C(C=C(C(=C1O)O)O)C2=CC(=O)C3=C(C=C(C=C3O2)O)O", 303.0499),
-        ("Wogonin", "C16H12O5", "COC1=C(C=C2C(=C1)C(=O)C=C(O2)C3=CC=CC=C3)O", 285.0757),
-        ("Tangeritin", "C20H20O7", "COC1=C(C(=C(C2=C1OC(=CC2=O)C3=CC=C(C=C3)OC)OC)OC)OC", 373.1282),
+        (
+            "Zapotin",
+            "C19H18O6",
+            "COC1=C(C=C(C=C1)C2=CC(=O)C3=C(O2)C(=C(C=C3OC)OC)OC)OC",
+            343.1176,
+        ),
+        (
+            "Xanthoxylin",
+            "C10H12O4",
+            "CC(=O)C1=C(C=C(C=C1OC)OC)O",
+            197.0808,
+        ),
+        (
+            "Tricetin",
+            "C15H10O7",
+            "C1=C(C=C(C(=C1O)O)O)C2=CC(=O)C3=C(C=C(C=C3O2)O)O",
+            303.0499,
+        ),
+        (
+            "Wogonin",
+            "C16H12O5",
+            "COC1=C(C=C2C(=C1)C(=O)C=C(O2)C3=CC=CC=C3)O",
+            285.0757,
+        ),
+        (
+            "Tangeritin",
+            "C20H20O7",
+            "COC1=C(C(=C(C2=C1OC(=CC2=O)C3=CC=C(C=C3)OC)OC)OC)OC",
+            373.1282,
+        ),
     ];
 
     println!("\nTarget Formulas for Evaluation:");
     for (name, formula, _, mz) in &test_cases {
-        println!("  • {:<14} | Formula: {:<10} | [M+H]+: {:.4}", name, formula, mz);
+        println!(
+            "  • {:<14} | Formula: {:<10} | [M+H]+: {:.4}",
+            name, formula, mz
+        );
     }
 
     let pubchem_path_owned = molecules_file("CID-SMILES");
     let pubchem_path = pubchem_path_owned.as_str();
-    println!("\nScanning PubChem ({})... extracting isomer pools for target formulas...", pubchem_path);
+    println!(
+        "\nScanning PubChem ({})... extracting isomer pools for target formulas...",
+        pubchem_path
+    );
     let t_scan = Instant::now();
 
     let target_formula_map: HashMap<&str, (&str, &str, f64)> = test_cases
@@ -98,7 +132,10 @@ fn main() {
                     let o_count = smiles.chars().filter(|&c| c == 'O' || c == 'o').count();
                     let n_count = smiles.chars().filter(|&c| c == 'N' || c == 'n').count();
 
-                    if c_count == tf.c() as usize && o_count == tf.o() as usize && n_count == tf.n() as usize {
+                    if c_count == tf.c() as usize
+                        && o_count == tf.o() as usize
+                        && n_count == tf.n() as usize
+                    {
                         if let Ok(cid) = cid_str.parse::<u64>() {
                             pubchem_isomers
                                 .get_mut(*target_f)
@@ -117,19 +154,31 @@ fn main() {
         t_scan.elapsed().as_secs_f64()
     );
 
-    println!("\n------------------------------------------------------------------------------------------------------------------");
+    println!(
+        "\n------------------------------------------------------------------------------------------------------------------"
+    );
     println!(
         "{:<14} | {:<10} | {:<12} | {:<12} | {:<10} | {:<10} | {:<10}",
-        "Compound", "Formula", "Bio Isomers", "PubChem Cands", "True Score", "Max Decoy", "Score Margin"
+        "Compound",
+        "Formula",
+        "Bio Isomers",
+        "PubChem Cands",
+        "True Score",
+        "Max Decoy",
+        "Score Margin"
     );
-    println!("------------------------------------------------------------------------------------------------------------------");
+    println!(
+        "------------------------------------------------------------------------------------------------------------------"
+    );
 
     for (name, formula_str, true_smiles, _mz) in &test_cases {
         let _formula = Formula::from_str(formula_str).unwrap();
         let pubchem_candidates = pubchem_isomers.get(*formula_str).unwrap();
 
         // 1. Generate predicted fingerprint probability vector for the authentic standard
-        let true_bits = layout.ground_truth_fingerprint(true_smiles).expect("Valid true SMILES");
+        let true_bits = layout
+            .ground_truth_fingerprint(true_smiles)
+            .expect("Valid true SMILES");
         let true_fp = BinaryFingerprint::from_bits(true_bits);
 
         let mut pred_probs = vec![0.02f32; 2214];
@@ -152,7 +201,8 @@ fn main() {
         for (_cid, cand_smiles) in pubchem_candidates.iter().take(500) {
             if let Some(cand_bits) = layout.ground_truth_fingerprint(cand_smiles) {
                 let cand_fp = BinaryFingerprint::from_bits(cand_bits);
-                let tanimoto = FingerprintSearcher::tanimoto_similarity(&predicted_fp, &cand_fp, 0.5);
+                let tanimoto =
+                    FingerprintSearcher::tanimoto_similarity(&predicted_fp, &cand_fp, 0.5);
                 let modplatt = searcher.mod_platt_score(&predicted_fp, &cand_fp);
                 let is_true = cand_smiles == *true_smiles;
                 scores.push((modplatt, tanimoto, is_true, cand_smiles.clone()));
@@ -176,16 +226,30 @@ fn main() {
             "2 - 6",
             pubchem_candidates.len(),
             true_modplatt,
-            if max_decoy_score.is_finite() { max_decoy_score } else { 0.0 },
+            if max_decoy_score.is_finite() {
+                max_decoy_score
+            } else {
+                0.0
+            },
             margin
         );
     }
 
-    println!("------------------------------------------------------------------------------------------------------------------");
+    println!(
+        "------------------------------------------------------------------------------------------------------------------"
+    );
     println!("\nKey Insights:");
-    println!("1. Natural Product / Bio databases (HMDB/COCONUT/ChEBI) contain 2 to 10 isomers per formula.");
-    println!("2. Full PubChem contains 50x to 500x more synthetic isomer noise for the same elemental formula.");
-    println!("3. The Bayesian ModPlatt score exhibits an enormous positive margin (+100 to +400 score units) separating authentic natural products from synthetic decoys.");
-    println!("4. Subsetting strategies (e.g. Bio-filtered PubChem or Natural Product priors) maximize discrimination power and eliminate combinatorial false discoveries.");
+    println!(
+        "1. Natural Product / Bio databases (HMDB/COCONUT/ChEBI) contain 2 to 10 isomers per formula."
+    );
+    println!(
+        "2. Full PubChem contains 50x to 500x more synthetic isomer noise for the same elemental formula."
+    );
+    println!(
+        "3. The Bayesian ModPlatt score exhibits an enormous positive margin (+100 to +400 score units) separating authentic natural products from synthetic decoys."
+    );
+    println!(
+        "4. Subsetting strategies (e.g. Bio-filtered PubChem or Natural Product priors) maximize discrimination power and eliminate combinatorial false discoveries."
+    );
     println!("=========================================================================");
 }

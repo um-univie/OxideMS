@@ -31,7 +31,10 @@ fn main() {
     let reader = BufReader::new(std::fs::File::open(sol).expect("solutions csv"));
     let mut lines = reader.lines().map_while(Result::ok);
     let header = csv_fields(&lines.next().expect("header"));
-    let smiles_col = header.iter().position(|h| h == "SMILES").expect("SMILES column");
+    let smiles_col = header
+        .iter()
+        .position(|h| h == "SMILES")
+        .expect("SMILES column");
 
     let mut manifest = DatasetManifest::new();
     let (mut seen, mut keyed) = (0usize, 0usize);

@@ -6,7 +6,9 @@
 use oxidems_lib::io::mgf::MgfParser;
 use oxidems_lib::sirius::adduct::Adduct;
 use oxidems_lib::sirius::fingerprint::{FingerprintPredictor, StructureDatabase};
-use oxidems_lib::sirius::workflow::{AdductSearchStrategy, SiriusClusteringWorkflow, SiriusWorkflowConfig, WorkflowPreset};
+use oxidems_lib::sirius::workflow::{
+    AdductSearchStrategy, SiriusClusteringWorkflow, SiriusWorkflowConfig, WorkflowPreset,
+};
 use oxidems_lib::workflow::MassTolerance;
 use rayon::prelude::*;
 use std::path::Path;
@@ -65,7 +67,10 @@ fn main() {
         let added_structs = pc_db.total_structures;
         let added_formulas = pc_db.entries_by_formula.len();
         for (f, mut entries) in pc_db.entries_by_formula {
-            db.entries_by_formula.entry(f).or_default().append(&mut entries);
+            db.entries_by_formula
+                .entry(f)
+                .or_default()
+                .append(&mut entries);
         }
         db.total_structures += added_structs;
         println!(
@@ -129,12 +134,20 @@ fn main() {
 
     // 4. Ingest and Stream Authentic Orbitrap Metabolomics Spectra
     let real_mgf = "test_files/test2.mgf";
-    println!("\n[3/3] Streaming Authentic Orbitrap Spectra from {}...", real_mgf);
+    println!(
+        "\n[3/3] Streaming Authentic Orbitrap Spectra from {}...",
+        real_mgf
+    );
     let mut parser = MgfParser::default();
-    let records = parser.parse_file(real_mgf).expect("Failed to parse real MGF");
+    let records = parser
+        .parse_file(real_mgf)
+        .expect("Failed to parse real MGF");
     let target_records: Vec<_> = records.into_iter().take(50).collect();
 
-    println!("  Processing {} real Orbitrap metabolomics spectra with parallel Rayon...", target_records.len());
+    println!(
+        "  Processing {} real Orbitrap metabolomics spectra with parallel Rayon...",
+        target_records.len()
+    );
     let t_eval_start = Instant::now();
 
     let results: Vec<Option<RealMetabolomicsResult>> = target_records
@@ -154,11 +167,22 @@ fn main() {
             }
 
             let t_start = Instant::now();
-            let (fast_wf, auto_wf) = if is_neg { (&neg_fast_wf, &neg_auto_wf) } else { (&pos_fast_wf, &pos_auto_wf) };
+            let (fast_wf, auto_wf) = if is_neg {
+                (&neg_fast_wf, &neg_auto_wf)
+            } else {
+                (&pos_fast_wf, &pos_auto_wf)
+            };
 
             // Two-Tier Database Guided Fallback
             let annotation = match fast_wf.annotate_spectrum(&record, pepmass, None) {
-                Some(ann) if ann.top_candidate().map(|c| !c.structural_candidates.is_empty()).unwrap_or(false) => Some(ann),
+                Some(ann)
+                    if ann
+                        .top_candidate()
+                        .map(|c| !c.structural_candidates.is_empty())
+                        .unwrap_or(false) =>
+                {
+                    Some(ann)
+                }
                 _ => auto_wf.annotate_spectrum(&record, pepmass, None),
             };
             let elapsed_ms = t_start.elapsed().as_secs_f64() * 1000.0;
@@ -175,11 +199,12 @@ fn main() {
                         .map(|cl| cl.name.clone())
                         .unwrap_or_else(|| "Unclassified".to_string());
 
-                    let (struct_name, tanimoto) = if let Some(top_struct) = top_cand.structural_candidates.first() {
-                        (top_struct.name.clone(), top_struct.tanimoto_similarity)
-                    } else {
-                        ("No DB Match".to_string(), 0.0)
-                    };
+                    let (struct_name, tanimoto) =
+                        if let Some(top_struct) = top_cand.structural_candidates.first() {
+                            (top_struct.name.clone(), top_struct.tanimoto_similarity)
+                        } else {
+                            ("No DB Match".to_string(), 0.0)
+                        };
 
                     return Some(RealMetabolomicsResult {
                         id: idx + 1,
@@ -202,12 +227,24 @@ fn main() {
     let total_wall_time = t_eval_start.elapsed().as_secs_f64();
 
     // 5. Present Orbitrap Identification Results
-    println!("\n---------------------------------------------------------------------------------------------------------------------------------------------------");
+    println!(
+        "\n---------------------------------------------------------------------------------------------------------------------------------------------------"
+    );
     println!(
         "{:<3} | {:<14} | {:<8} | {:<12} | {:<12} | {:<6} | {:<24} | {:<22} | {:<6}",
-        "#", "Sample ID", "Prec m/z", "Pred Formula", "True Formula", "Score", "Top Structure Match", "CANOPUS Class", "Tanimoto"
+        "#",
+        "Sample ID",
+        "Prec m/z",
+        "Pred Formula",
+        "True Formula",
+        "Score",
+        "Top Structure Match",
+        "CANOPUS Class",
+        "Tanimoto"
     );
-    println!("---------------------------------------------------------------------------------------------------------------------------------------------------");
+    println!(
+        "---------------------------------------------------------------------------------------------------------------------------------------------------"
+    );
 
     let mut annotated_count = 0;
     let mut formula_correct_count = 0;
@@ -227,7 +264,12 @@ fn main() {
             sum_latency_ms += res.latency_ms;
 
             let short_id: String = res.dataset_name.chars().take(14).collect();
-            let short_true: String = res.true_formula.unwrap_or_else(|| "-".to_string()).chars().take(12).collect();
+            let short_true: String = res
+                .true_formula
+                .unwrap_or_else(|| "-".to_string())
+                .chars()
+                .take(12)
+                .collect();
             let short_struct: String = res.top_structure_match.chars().take(24).collect();
             let short_class: String = res.canopus_class.chars().take(22).collect();
 
@@ -246,20 +288,48 @@ fn main() {
         }
     }
 
-    println!("---------------------------------------------------------------------------------------------------------------------------------------------------");
-    println!("                                          Orbitrap Real Metabolomics Summary                                                                       ");
-    println!("---------------------------------------------------------------------------------------------------------------------------------------------------");
+    println!(
+        "---------------------------------------------------------------------------------------------------------------------------------------------------"
+    );
+    println!(
+        "                                          Orbitrap Real Metabolomics Summary                                                                       "
+    );
+    println!(
+        "---------------------------------------------------------------------------------------------------------------------------------------------------"
+    );
     println!("  Total Spectra Processed:             {}", annotated_count);
-    println!("  Formula Identification Accuracy:     {}/{} ({:.1}%)", formula_correct_count, annotated_count, (formula_correct_count as f64 / annotated_count.max(1) as f64) * 100.0);
-    println!("  Structures Matched in 632k DB:       {}/{} ({:.1}%)", structure_matched_count, annotated_count, (structure_matched_count as f64 / annotated_count.max(1) as f64) * 100.0);
-    println!("  Average Spectrum Latency (CPU time): {:.2} ms / spectrum", sum_latency_ms / annotated_count.max(1) as f64);
-    println!("  Total Wall-Clock Processing Time:    {:.2} s ({:.1} spectra / sec)", total_wall_time, annotated_count as f64 / total_wall_time);
+    println!(
+        "  Formula Identification Accuracy:     {}/{} ({:.1}%)",
+        formula_correct_count,
+        annotated_count,
+        (formula_correct_count as f64 / annotated_count.max(1) as f64) * 100.0
+    );
+    println!(
+        "  Structures Matched in 632k DB:       {}/{} ({:.1}%)",
+        structure_matched_count,
+        annotated_count,
+        (structure_matched_count as f64 / annotated_count.max(1) as f64) * 100.0
+    );
+    println!(
+        "  Average Spectrum Latency (CPU time): {:.2} ms / spectrum",
+        sum_latency_ms / annotated_count.max(1) as f64
+    );
+    println!(
+        "  Total Wall-Clock Processing Time:    {:.2} s ({:.1} spectra / sec)",
+        total_wall_time,
+        annotated_count as f64 / total_wall_time
+    );
     println!("=========================================================================");
 
     // 6. Broad GNPS Natural Products & Diverse Metabolites Benchmark
     let gnps_mgf = "test_files/gnps_eval_100.mgf";
-    println!("\nEvaluating Diverse Natural Products & Reference Standards from {} (Two-Tier Database Fallback)...", gnps_mgf);
-    let gnps_records = parser.parse_file(gnps_mgf).expect("Failed to parse GNPS MGF");
+    println!(
+        "\nEvaluating Diverse Natural Products & Reference Standards from {} (Two-Tier Database Fallback)...",
+        gnps_mgf
+    );
+    let gnps_records = parser
+        .parse_file(gnps_mgf)
+        .expect("Failed to parse GNPS MGF");
     let t_gnps_start = Instant::now();
 
     let gnps_results: Vec<Option<RealMetabolomicsResult>> = gnps_records
@@ -279,11 +349,22 @@ fn main() {
             }
 
             let t_start = Instant::now();
-            let (fast_wf, auto_wf) = if is_neg { (&neg_fast_wf, &neg_auto_wf) } else { (&pos_fast_wf, &pos_auto_wf) };
+            let (fast_wf, auto_wf) = if is_neg {
+                (&neg_fast_wf, &neg_auto_wf)
+            } else {
+                (&pos_fast_wf, &pos_auto_wf)
+            };
 
             // Two-Tier Database Guided Fallback: Fast [M+H]+ first, Auto Multi-Adduct if No DB Match
             let annotation = match fast_wf.annotate_spectrum(&record, pepmass, None) {
-                Some(ann) if ann.top_candidate().map(|c| !c.structural_candidates.is_empty()).unwrap_or(false) => Some(ann),
+                Some(ann)
+                    if ann
+                        .top_candidate()
+                        .map(|c| !c.structural_candidates.is_empty())
+                        .unwrap_or(false) =>
+                {
+                    Some(ann)
+                }
                 _ => auto_wf.annotate_spectrum(&record, pepmass, None),
             };
             let elapsed_ms = t_start.elapsed().as_secs_f64() * 1000.0;
@@ -300,11 +381,12 @@ fn main() {
                         .map(|cl| cl.name.clone())
                         .unwrap_or_else(|| "Unclassified".to_string());
 
-                    let (struct_name, tanimoto) = if let Some(top_struct) = top_cand.structural_candidates.first() {
-                        (top_struct.name.clone(), top_struct.tanimoto_similarity)
-                    } else {
-                        ("No DB Match".to_string(), 0.0)
-                    };
+                    let (struct_name, tanimoto) =
+                        if let Some(top_struct) = top_cand.structural_candidates.first() {
+                            (top_struct.name.clone(), top_struct.tanimoto_similarity)
+                        } else {
+                            ("No DB Match".to_string(), 0.0)
+                        };
 
                     return Some(RealMetabolomicsResult {
                         id: idx + 1,
@@ -337,12 +419,30 @@ fn main() {
         gnps_sum_ms += r.latency_ms;
     }
 
-    println!("---------------------------------------------------------------------------------------------------------------------------------------------------");
-    println!("                                          GNPS Diverse Standards Evaluation Summary                                                                ");
-    println!("---------------------------------------------------------------------------------------------------------------------------------------------------");
+    println!(
+        "---------------------------------------------------------------------------------------------------------------------------------------------------"
+    );
+    println!(
+        "                                          GNPS Diverse Standards Evaluation Summary                                                                "
+    );
+    println!(
+        "---------------------------------------------------------------------------------------------------------------------------------------------------"
+    );
     println!("  Total Spectra Processed:             {}", gnps_count);
-    println!("  Structures Matched in 632k DB:       {}/{} ({:.1}%)", gnps_struct_count, gnps_count, (gnps_struct_count as f64 / gnps_count.max(1) as f64) * 100.0);
-    println!("  Average Spectrum Latency (CPU time): {:.2} ms / spectrum", gnps_sum_ms / gnps_count.max(1) as f64);
-    println!("  Total Wall-Clock Processing Time:    {:.2} s ({:.1} spectra / sec)", gnps_wall_time, gnps_count as f64 / gnps_wall_time);
+    println!(
+        "  Structures Matched in 632k DB:       {}/{} ({:.1}%)",
+        gnps_struct_count,
+        gnps_count,
+        (gnps_struct_count as f64 / gnps_count.max(1) as f64) * 100.0
+    );
+    println!(
+        "  Average Spectrum Latency (CPU time): {:.2} ms / spectrum",
+        gnps_sum_ms / gnps_count.max(1) as f64
+    );
+    println!(
+        "  Total Wall-Clock Processing Time:    {:.2} s ({:.1} spectra / sec)",
+        gnps_wall_time,
+        gnps_count as f64 / gnps_wall_time
+    );
     println!("=========================================================================");
 }

@@ -17,13 +17,15 @@
 //! restores the old true-formula-derived tiering for reproducing old numbers only.
 
 use oxidems_lib::io::mgf::MgfParser;
+use oxidems_lib::sirius::rules::LossGate;
+use oxidems_lib::sirius::solver::ScoringModel;
+use oxidems_lib::sirius::workflow::{
+    DeisotopeMode, PeakPreprocessing, SiriusClusteringWorkflow, SiriusWorkflowConfig,
+};
 use oxidems_lib::sirius::{
     Adduct, ChemicalRules, Formula, FormulaGenerator, FragmentationTreeBuilder, SolverKind,
     TreeSolverConfig,
 };
-use oxidems_lib::sirius::solver::ScoringModel;
-use oxidems_lib::sirius::rules::LossGate;
-use oxidems_lib::sirius::workflow::{DeisotopeMode, PeakPreprocessing, SiriusClusteringWorkflow, SiriusWorkflowConfig};
 use oxidems_lib::spectrum::Peak;
 use oxidems_lib::workflow::MassTolerance;
 use rayon::prelude::*;
@@ -59,7 +61,11 @@ fn clean_peaks_with(
                 .map(|p| p.intensity)
                 .fold(0.0f32, f32::max);
             // A spectrum that is nothing but its precursor still needs a scale.
-            if m > 0.0 { m } else { raw.iter().map(|p| p.intensity).fold(0.0f32, f32::max) }
+            if m > 0.0 {
+                m
+            } else {
+                raw.iter().map(|p| p.intensity).fold(0.0f32, f32::max)
+            }
         }
     }
     .max(1e-9);
@@ -117,7 +123,10 @@ fn parse_ms1(meta: Option<&str>) -> Vec<Peak> {
     s.split_whitespace()
         .filter_map(|tok| {
             let (mz, int) = tok.split_once(':')?;
-            Some(Peak { mz: mz.parse().ok()?, intensity: int.parse().ok()? })
+            Some(Peak {
+                mz: mz.parse().ok()?,
+                intensity: int.parse().ok()?,
+            })
         })
         .collect()
 }
@@ -166,17 +175,44 @@ fn main() {
         match args[i].as_str() {
             "--precursor-mass" => {
                 precursor_mass_source = args[i + 1].clone();
-                assert!(matches!(precursor_mass_source.as_str(), "measured" | "oracle"));
+                assert!(matches!(
+                    precursor_mass_source.as_str(),
+                    "measured" | "oracle"
+                ));
                 i += 2;
             }
-            "--split" => { split = Some(args[i + 1].clone()); i += 2; }
-            "--limit" => { limit = args[i + 1].parse().unwrap(); i += 2; }
-            "--ppm" => { ppm = args[i + 1].parse().unwrap(); i += 2; }
-            "--sigma" => { sigma = args[i + 1].parse().unwrap(); i += 2; }
-            "--loss-sigma" => { loss_sigma = args[i + 1].parse().unwrap(); i += 2; }
-            "--hand-losses" => { learned_losses = false; i += 1; }
-            "--noise" => { nf_scale = args[i + 1].parse().unwrap(); i += 2; }
-            "--no-isotopes" => { use_isotopes = false; i += 1; }
+            "--split" => {
+                split = Some(args[i + 1].clone());
+                i += 2;
+            }
+            "--limit" => {
+                limit = args[i + 1].parse().unwrap();
+                i += 2;
+            }
+            "--ppm" => {
+                ppm = args[i + 1].parse().unwrap();
+                i += 2;
+            }
+            "--sigma" => {
+                sigma = args[i + 1].parse().unwrap();
+                i += 2;
+            }
+            "--loss-sigma" => {
+                loss_sigma = args[i + 1].parse().unwrap();
+                i += 2;
+            }
+            "--hand-losses" => {
+                learned_losses = false;
+                i += 1;
+            }
+            "--noise" => {
+                nf_scale = args[i + 1].parse().unwrap();
+                i += 2;
+            }
+            "--no-isotopes" => {
+                use_isotopes = false;
+                i += 1;
+            }
             "--solver" => {
                 solver = match args[i + 1].as_str() {
                     "critical" | "critical-path" => SolverKind::CriticalPath,
@@ -195,8 +231,14 @@ fn main() {
                 };
                 i += 2;
             }
-            "--profile" => { profile_out = Some(args[i + 1].clone()); i += 2; }
-            "--exact-top-n" => { exact_top_n = Some(args[i + 1].parse().unwrap()); i += 2; }
+            "--profile" => {
+                profile_out = Some(args[i + 1].clone());
+                i += 2;
+            }
+            "--exact-top-n" => {
+                exact_top_n = Some(args[i + 1].parse().unwrap());
+                i += 2;
+            }
             "--loss-gate" => {
                 loss_gate = match args[i + 1].as_str() {
                     "legacy" => LossGate::Legacy,
@@ -206,14 +248,35 @@ fn main() {
                 };
                 i += 2;
             }
-            "--tree-size" => { tree_size = args[i + 1].parse().unwrap(); i += 2; }
-            "--max-peaks" => { max_peaks = args[i + 1].parse().unwrap(); i += 2; }
-            "--oracle-alphabet" => { oracle_alphabet = true; i += 1; }
+            "--tree-size" => {
+                tree_size = args[i + 1].parse().unwrap();
+                i += 2;
+            }
+            "--max-peaks" => {
+                max_peaks = args[i + 1].parse().unwrap();
+                i += 2;
+            }
+            "--oracle-alphabet" => {
+                oracle_alphabet = true;
+                i += 1;
+            }
             // CHNOPS+Cl+Br, matching SIRIUS's `-e SBrCl`.
-            "--no-fluorine" => { no_fluorine = true; i += 1; }
-            "--recalibrate" => { recalibrate = true; i += 1; }
-            "--no-peak-noise" => { peak_noise_median = None; i += 1; }
-            "--peak-noise" => { peak_noise_median = Some(args[i + 1].parse().unwrap()); i += 2; }
+            "--no-fluorine" => {
+                no_fluorine = true;
+                i += 1;
+            }
+            "--recalibrate" => {
+                recalibrate = true;
+                i += 1;
+            }
+            "--no-peak-noise" => {
+                peak_noise_median = None;
+                i += 1;
+            }
+            "--peak-noise" => {
+                peak_noise_median = Some(args[i + 1].parse().unwrap());
+                i += 2;
+            }
             // Accepted so old sweep scripts keep running; the honest full
             // alphabet is now what they get anyway.
             "--full-alphabet" => {
@@ -231,9 +294,18 @@ fn main() {
             }
             // Take each spectrum's measured adduct from the mgf instead of assuming
             // protonation. Every benchmark in this project has assumed [M+H]+.
-            "--adduct-from-mgf" => { adduct_from_mgf = true; i += 1; }
-            "--min-mass" => { min_mass = args[i + 1].parse().unwrap(); i += 2; }
-            "--max-mass" => { max_mass = args[i + 1].parse().unwrap(); i += 2; }
+            "--adduct-from-mgf" => {
+                adduct_from_mgf = true;
+                i += 1;
+            }
+            "--min-mass" => {
+                min_mass = args[i + 1].parse().unwrap();
+                i += 2;
+            }
+            "--max-mass" => {
+                max_mass = args[i + 1].parse().unwrap();
+                i += 2;
+            }
             "--base-peak" => {
                 base_peak = match args[i + 1].as_str() {
                     "max" => BasePeak::Max,
@@ -242,7 +314,10 @@ fn main() {
                 };
                 i += 2;
             }
-            "--out" => { out_dir = args[i + 1].clone(); i += 2; }
+            "--out" => {
+                out_dir = args[i + 1].clone();
+                i += 2;
+            }
             other => panic!("unknown arg {other}"),
         }
     }
@@ -287,9 +362,16 @@ fn main() {
         if smiles.is_empty() {
             continue;
         }
-        let positive = !rec.get_metadata("IONMODE").unwrap_or("Positive").eq_ignore_ascii_case("negative");
+        let positive = !rec
+            .get_metadata("IONMODE")
+            .unwrap_or("Positive")
+            .eq_ignore_ascii_case("negative");
         let adduct = if adduct_from_mgf {
-            match rec.get_metadata("ADDUCT").map(str::trim).and_then(|a| Adduct::from_str(a).ok()) {
+            match rec
+                .get_metadata("ADDUCT")
+                .map(str::trim)
+                .and_then(|a| Adduct::from_str(a).ok())
+            {
                 Some(a) => a,
                 // An unparseable label is not silently treated as protonation --
                 // that is the very assumption under test. Skip instead.
@@ -315,7 +397,11 @@ fn main() {
         if (theoretical_precursor_mz - pep).abs() > 0.03 {
             continue;
         }
-        let precursor_mz = if precursor_mass_source == "measured" { pep } else { theoretical_precursor_mz };
+        let precursor_mz = if precursor_mass_source == "measured" {
+            pep
+        } else {
+            theoretical_precursor_mz
+        };
         let peaks = if preprocess == "harness" {
             clean_peaks_with(rec.peaks(), precursor_mz, max_peaks, base_peak)
         } else {
@@ -326,7 +412,9 @@ fn main() {
                 "library" => (PeakPreprocessing::Legacy, DeisotopeMode::IsotopeAware),
                 "library-legacy" => (PeakPreprocessing::Legacy, DeisotopeMode::Legacy),
                 "library-nodeiso" => (PeakPreprocessing::Legacy, DeisotopeMode::Off),
-                other => panic!("--preprocess must be harness|library-simple|library|library-legacy|library-nodeiso (got {other})"),
+                other => panic!(
+                    "--preprocess must be harness|library-simple|library|library-legacy|library-nodeiso (got {other})"
+                ),
             };
             let mut cfg = SiriusWorkflowConfig::default();
             cfg.max_peaks_per_tree = max_peaks;
@@ -334,7 +422,11 @@ fn main() {
             cfg.deisotope = mode;
             cfg.peak_preprocessing = pp;
             let wf = SiriusClusteringWorkflow::new(cfg);
-            match wf.preprocess_peaks_for_tree(rec.peaks(), precursor_mz, if positive { 1 } else { -1 }) {
+            match wf.preprocess_peaks_for_tree(
+                rec.peaks(),
+                precursor_mz,
+                if positive { 1 } else { -1 },
+            ) {
                 Some(p) => p,
                 None => Vec::new(),
             }
@@ -360,7 +452,10 @@ fn main() {
         });
     }
     let with_ms1 = kept.iter().filter(|r| r.ms1.len() >= 2).count();
-    eprintln!("kept {} spectra ({with_ms1} with an MS1 isotope pattern)", kept.len());
+    eprintln!(
+        "kept {} spectra ({with_ms1} with an MS1 isotope pattern)",
+        kept.len()
+    );
     fs::create_dir_all(&out_dir).unwrap();
 
     let rules = ChemicalRules::default();
@@ -464,7 +559,12 @@ fn main() {
                         if k > 1 {
                             nj.push(',');
                         }
-                        write!(nj, "[\"{}\",{:.5},{:.4}]", n.formula, n.mz, n.relative_intensity).unwrap();
+                        write!(
+                            nj,
+                            "[\"{}\",{:.5},{:.4}]",
+                            n.formula, n.mz, n.relative_intensity
+                        )
+                        .unwrap();
                     }
                     nj.push(']');
                     (t.explained_intensity, nj)
@@ -477,11 +577,24 @@ fn main() {
             write!(j, "\"name\":\"{}\",", json_escape(&r.name)).unwrap();
             write!(j, "\"smiles\":\"{}\",", json_escape(&r.smiles)).unwrap();
             write!(j, "\"true_formula\":\"{}\",", tf).unwrap();
-            write!(j, "\"adduct\":\"{}\",", if r.positive { "[M+H]+" } else { "[M-H]-" }).unwrap();
-            write!(j, "\"rank\":{rank},\"n_cands\":{n_cands},\"true_in_set\":{true_in_set},").unwrap();
+            write!(
+                j,
+                "\"adduct\":\"{}\",",
+                if r.positive { "[M+H]+" } else { "[M-H]-" }
+            )
+            .unwrap();
+            write!(
+                j,
+                "\"rank\":{rank},\"n_cands\":{n_cands},\"true_in_set\":{true_in_set},"
+            )
+            .unwrap();
             write!(j, "\"n_peaks\":{},", r.peaks.len()).unwrap();
             write!(j, "\"had_ms1\":{},", r.ms1.len() >= 2).unwrap();
-            write!(j, "\"winner\":\"{winner_f}\",\"winner_score\":{winner_score:.4},").unwrap();
+            write!(
+                j,
+                "\"winner\":\"{winner_f}\",\"winner_score\":{winner_score:.4},"
+            )
+            .unwrap();
             match true_score {
                 Some(s) => write!(j, "\"true_score\":{s:.4},").unwrap(),
                 None => write!(j, "\"true_score\":null,").unwrap(),

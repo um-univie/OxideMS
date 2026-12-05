@@ -4,11 +4,12 @@
 //! 1. `data/fingerprint_dataset.json` (Structured JSON containing features, graph nodes/edges, and fingerprints).
 
 use oxidems_lib::sirius::fingerprint::{
-    FingerprintDictionary,
-    BinaryFingerprint, TOTAL_BITS, TreeFeatureExtractor,
+    BinaryFingerprint, FingerprintDictionary, TOTAL_BITS, TreeFeatureExtractor,
 };
-use oxidems_lib::sirius::{Adduct, ChemicalRules, Formula, FragmentationTreeBuilder, SolverKind, TreeSolverConfig};
 use oxidems_lib::sirius::tree::FragmentationTree;
+use oxidems_lib::sirius::{
+    Adduct, ChemicalRules, Formula, FragmentationTreeBuilder, SolverKind, TreeSolverConfig,
+};
 use oxidems_lib::spectrum::Peak;
 use oxidems_lib::workflow::MassTolerance;
 use rayon::prelude::*;
@@ -75,12 +76,20 @@ fn load_massspecgym(
     let header = lines.next().expect("empty TSV").expect("unreadable header");
     let cols: Vec<&str> = header.trim_end().split('\t').collect();
     let idx = |name: &str| -> usize {
-        cols.iter().position(|c| *c == name)
+        cols.iter()
+            .position(|c| *c == name)
             .unwrap_or_else(|| panic!("MassSpecGym TSV has no `{name}` column"))
     };
     let (c_id, c_mz, c_int, c_smiles, c_key, c_formula, c_pmz, c_add, c_fold) = (
-        idx("identifier"), idx("mzs"), idx("intensities"), idx("smiles"), idx("inchikey"),
-        idx("formula"), idx("precursor_mz"), idx("adduct"), idx("fold"),
+        idx("identifier"),
+        idx("mzs"),
+        idx("intensities"),
+        idx("smiles"),
+        idx("inchikey"),
+        idx("formula"),
+        idx("precursor_mz"),
+        idx("adduct"),
+        idx("fold"),
     );
 
     let mut samples = Vec::new();
@@ -101,8 +110,12 @@ fn load_massspecgym(
         if excluded.contains(&key14) {
             continue;
         }
-        let Ok(formula) = Formula::from_str(f[c_formula]) else { continue };
-        let Ok(precursor_mz) = f[c_pmz].parse::<f64>() else { continue };
+        let Ok(formula) = Formula::from_str(f[c_formula]) else {
+            continue;
+        };
+        let Ok(precursor_mz) = f[c_pmz].parse::<f64>() else {
+            continue;
+        };
         // An unparseable adduct is skipped rather than assumed to be protonation:
         // MassSpecGym is 16 % [M+Na]+, and calling those [M+H]+ shifts every
         // fragment mass by 21.98 Da.
@@ -112,7 +125,10 @@ fn load_massspecgym(
         };
         let mzs = f[c_mz].split(',').filter_map(|v| v.parse::<f64>().ok());
         let ints = f[c_int].split(',').filter_map(|v| v.parse::<f32>().ok());
-        let peaks: Vec<Peak> = mzs.zip(ints).map(|(mz, intensity)| Peak { mz, intensity }).collect();
+        let peaks: Vec<Peak> = mzs
+            .zip(ints)
+            .map(|(mz, intensity)| Peak { mz, intensity })
+            .collect();
         if peaks.len() < 2 {
             continue;
         }
@@ -122,7 +138,11 @@ fn load_massspecgym(
             formula,
             smiles: f[c_smiles].to_string(),
             precursor_mz,
-            charge: if adduct.name.starts_with("[M-") { -1 } else { 1 },
+            charge: if adduct.name.starts_with("[M-") {
+                -1
+            } else {
+                1
+            },
             peaks,
             adduct,
             fold: f[c_fold].to_string(),
@@ -180,7 +200,11 @@ fn load_mona(
                             precursor_mz: cur_mz,
                             charge: cur_charge,
                             peaks: std::mem::take(&mut cur_peaks),
-                            adduct: if cur_charge < 0 { Adduct::deprotonated() } else { Adduct::protonated() },
+                            adduct: if cur_charge < 0 {
+                                Adduct::deprotonated()
+                            } else {
+                                Adduct::protonated()
+                            },
                             fold: "mona".to_string(),
                         });
                         if samples.len() >= max_records {
@@ -216,13 +240,17 @@ fn load_mona(
         } else if line.starts_with("Comments:") {
             if let Some(idx) = line.find("SMILES=") {
                 let rest = &line[idx + 7..];
-                let end = rest.find('"').or_else(|| rest.find(' ')).unwrap_or(rest.len());
+                let end = rest
+                    .find('"')
+                    .or_else(|| rest.find(' '))
+                    .unwrap_or(rest.len());
                 cur_smiles = rest[..end].trim().to_string();
             }
         } else if line.chars().next().map_or(false, |c| c.is_ascii_digit()) {
             let parts: Vec<&str> = line.split_whitespace().collect();
             if parts.len() >= 2 {
-                if let (Ok(mz), Ok(intensity)) = (parts[0].parse::<f64>(), parts[1].parse::<f32>()) {
+                if let (Ok(mz), Ok(intensity)) = (parts[0].parse::<f64>(), parts[1].parse::<f32>())
+                {
                     if mz > 0.0 && intensity > 0.0 {
                         cur_peaks.push(Peak { mz, intensity });
                     }
@@ -238,7 +266,8 @@ fn extract_4123(tree: &FragmentationTree, charge: i8) -> Vec<f32> {
     const ADV_LOSS_BUCKETS: usize = 512;
     const ADV_ROOT_LOSS_BUCKETS: usize = 1024;
     const ADV_TREE_STATS: usize = 27;
-    const ADV_TOTAL_FEATURES: usize = ADV_FRAG_BUCKETS * 2 + ADV_LOSS_BUCKETS * 2 + ADV_ROOT_LOSS_BUCKETS * 2 + ADV_TREE_STATS;
+    const ADV_TOTAL_FEATURES: usize =
+        ADV_FRAG_BUCKETS * 2 + ADV_LOSS_BUCKETS * 2 + ADV_ROOT_LOSS_BUCKETS * 2 + ADV_TREE_STATS;
 
     let mut feats = vec![0.0f32; ADV_TOTAL_FEATURES];
     let off_frag_bin = 0;
@@ -294,7 +323,13 @@ fn extract_4123(tree: &FragmentationTree, charge: i8) -> Vec<f32> {
         tree.explained_peaks as f32 / tree.total_peaks.max(1) as f32,
         if charge > 0 { 1.0f32 } else { 0.0f32 },
         if charge < 0 { 1.0f32 } else { 0.0f32 },
-        0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
     ];
     feats[off_stats..off_stats + stats.len()].copy_from_slice(&stats);
 
@@ -317,7 +352,10 @@ fn main() {
     // export_training_data [--limit N] [--out PATH] [--exclude FILE] [--graph-only]
     let args: Vec<String> = std::env::args().collect();
     let arg = |name: &str| -> Option<String> {
-        args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).cloned()
+        args.iter()
+            .position(|a| a == name)
+            .and_then(|i| args.get(i + 1))
+            .cloned()
     };
     let msp_path = "test_files/MoNA-export-LC-MS-MS_Positive_Mode.msp";
     // `--tsv` reads MassSpecGym's distribution file instead of MoNA, and `--folds`
@@ -334,7 +372,9 @@ fn main() {
     let out_path = out_path.as_str();
     // The old hard-coded 3500 read the first 3.4 % of a 102 577-spectrum file and
     // yielded 627 unique structures. MoNA holds 12 124.
-    let limit: usize = arg("--limit").and_then(|v| v.parse().ok()).unwrap_or(usize::MAX);
+    let limit: usize = arg("--limit")
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(usize::MAX);
     let graph_only = args.iter().any(|a| a == "--graph-only");
     // One peak budget for the whole pipeline. This was a hard-coded 25 here while the
     // CASMI harness used 30, so the model was evaluated on a tree-size distribution it
@@ -404,7 +444,10 @@ fn main() {
 
     let raw_samples = match &tsv_path {
         Some(p) => {
-            println!("1. Parsing MassSpecGym records from {p} (folds {:?})...", folds);
+            println!(
+                "1. Parsing MassSpecGym records from {p} (folds {:?})...",
+                folds
+            );
             load_massspecgym(Path::new(p), limit, &folds, &excluded)
         }
         None => {
@@ -447,7 +490,10 @@ fn main() {
             let (feats_1555, feats_4123) = if graph_only {
                 (Vec::new(), Vec::new())
             } else {
-                (TreeFeatureExtractor::new().extract(&tree).features, extract_4123(&tree, rec.charge))
+                (
+                    TreeFeatureExtractor::new().extract(&tree).features,
+                    extract_4123(&tree, rec.charge),
+                )
             };
 
             let (graph_nodes, graph_edges, graph_edge_feats) =
@@ -475,7 +521,11 @@ fn main() {
         })
         .collect();
 
-    println!("   Solved {} trees in {:.2}s\n", records.len(), t_solve.elapsed().as_secs_f64());
+    println!(
+        "   Solved {} trees in {:.2}s\n",
+        records.len(),
+        t_solve.elapsed().as_secs_f64()
+    );
 
     println!("3. Serializing dataset to {}...", out_path);
     if let Some(parent) = Path::new(out_path).parent() {
@@ -496,6 +546,10 @@ fn main() {
     writer.flush().expect("Failed to flush JSON");
 
     println!("=========================================================================");
-    println!("  Export Complete: {} samples saved to {}", records.len(), out_path);
+    println!(
+        "  Export Complete: {} samples saved to {}",
+        records.len(),
+        out_path
+    );
     println!("=========================================================================\n");
 }

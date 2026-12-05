@@ -1,5 +1,5 @@
-use oxidems_lib::sirius::*;
 use oxidems_lib::clustering::cluster::experiment::SpectralExperiment;
+use oxidems_lib::sirius::*;
 use oxidems_lib::workflow::MassTolerance;
 use std::time::Instant;
 
@@ -21,14 +21,22 @@ fn main() {
     let mut experiment = SpectralExperiment::metabolomics();
     experiment.ingest_file(mzml_path);
     let ingest_duration = t_ingest.elapsed();
-    println!("1. Ingest mzML: {:.4} s ({} spectra)", ingest_duration.as_secs_f64(), experiment.total_spectra_ingested);
+    println!(
+        "1. Ingest mzML: {:.4} s ({} spectra)",
+        ingest_duration.as_secs_f64(),
+        experiment.total_spectra_ingested
+    );
 
     // 2. Clustering Preparation & Execution
     let t_cluster = Instant::now();
     experiment.prepare_clustering();
     let clusters = experiment.cluster();
     let cluster_duration = t_cluster.elapsed();
-    println!("2. DBSCAN Clustering: {:.4} s ({} clusters)", cluster_duration.as_secs_f64(), clusters.num_clusters());
+    println!(
+        "2. DBSCAN Clustering: {:.4} s ({} clusters)",
+        cluster_duration.as_secs_f64(),
+        clusters.num_clusters()
+    );
 
     // 3. Consensus Building
     let t_consensus = Instant::now();
@@ -39,7 +47,11 @@ fn main() {
         }
     }
     let consensus_duration = t_consensus.elapsed();
-    println!("3. Consensus Spectrum Reconstruction: {:.4} s ({} built)", consensus_duration.as_secs_f64(), consensus_count);
+    println!(
+        "3. Consensus Spectrum Reconstruction: {:.4} s ({} built)",
+        consensus_duration.as_secs_f64(),
+        consensus_count
+    );
 
     // 4. Candidate Formula Gen & Tree Solving per Cluster
     let workflow = SiriusClusteringWorkflow::new(SiriusWorkflowConfig::default());
@@ -47,7 +59,10 @@ fn main() {
     let mut gen_time_total = 0.0;
     let mut tree_time_total = 0.0;
 
-    println!("\nProfiling all {} clusters for formula generation and tree building:", clusters.num_clusters());
+    println!(
+        "\nProfiling all {} clusters for formula generation and tree building:",
+        clusters.num_clusters()
+    );
     for (i, cluster) in clusters.iter().enumerate() {
         let first_id = cluster[0];
         let meta = &experiment.metadata[first_id];
@@ -56,7 +71,11 @@ fn main() {
 
         let consensus = experiment.build_consensus_spectrum(cluster, 0.01);
         let mut clean_peaks = consensus.map(|c| c.peaks().to_vec()).unwrap_or_default();
-        let max_int = clean_peaks.iter().map(|p| p.intensity).fold(0.0f32, f32::max).max(1e-6);
+        let max_int = clean_peaks
+            .iter()
+            .map(|p| p.intensity)
+            .fold(0.0f32, f32::max)
+            .max(1e-6);
         clean_peaks.retain(|p| (p.intensity / max_int) >= 0.005);
         clean_peaks.sort_by(|a, b| b.intensity.total_cmp(&a.intensity));
         clean_peaks.truncate(workflow.config.max_peaks_per_tree);
@@ -100,7 +119,13 @@ fn main() {
         if gen_elapsed + tree_elapsed > 0.05 || n_raw_candidates > 100 {
             println!(
                 "  Cluster #{:<3} (m/z {:<7.2}, n_peaks: {:<2}): {:<4} raw -> {:<2} pruned | Gen: {:<6.4}s | Tree: {:<6.4}s",
-                i, precursor_mz, clean_peaks.len(), n_raw_candidates, candidate_precursors.len(), gen_elapsed, tree_elapsed
+                i,
+                precursor_mz,
+                clean_peaks.len(),
+                n_raw_candidates,
+                candidate_precursors.len(),
+                gen_elapsed,
+                tree_elapsed
             );
         }
     }

@@ -27,16 +27,14 @@
 use oxidems_lib::clustering::cluster::experiment::SpectralExperiment;
 use oxidems_lib::spectrum::MSNSpectrum;
 use oxidems_lib::workflow::{
-    FilterIntensityRelative, KeepTopNPeaks, LogTransformIntensity, MassTolerance,
-    MinMZRangeFilter, MinNumberOfPeaks, SquareRootTransformIntensity,
+    FilterIntensityRelative, KeepTopNPeaks, LogTransformIntensity, MassTolerance, MinMZRangeFilter,
+    MinNumberOfPeaks, SquareRootTransformIntensity,
 };
 
 const MZ_TOL: f64 = 0.01;
 const RT_TOL: f32 = 30.0;
 const PATH: &str = "tests/Astral";
-const EPS_GRID: [f32; 12] = [
-    0.02, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0,
-];
+const EPS_GRID: [f32; 12] = [0.02, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Transform {
@@ -96,8 +94,12 @@ fn all_inner_combos() -> Vec<InnerCombo> {
 
 fn ingest_outer(combo: &OuterCombo) -> (SpectralExperiment, Vec<MSNSpectrum>) {
     let mut experiment = SpectralExperiment::metabolomics();
-    experiment.workflow.remove_operation::<SquareRootTransformIntensity>();
-    experiment.workflow.remove_operation::<LogTransformIntensity>();
+    experiment
+        .workflow
+        .remove_operation::<SquareRootTransformIntensity>();
+    experiment
+        .workflow
+        .remove_operation::<LogTransformIntensity>();
     if combo.transform == Transform::Sqrt {
         experiment
             .workflow
@@ -172,7 +174,11 @@ fn main() {
                 done += 1;
                 println!(
                     "{},{},{},{},{},{},{},{},{:.6},{},{},{:.6},{},{:.2}",
-                    if outer.transform == Transform::Sqrt { "sqrt" } else { "none" },
+                    if outer.transform == Transform::Sqrt {
+                        "sqrt"
+                    } else {
+                        "none"
+                    },
                     outer.top_n_peaks,
                     outer.min_peaks,
                     outer.min_mz_range,

@@ -7,12 +7,12 @@
 //! 3. CANOPUS Hierarchical ClassyFire Chemical Taxonomy Classification (Kingdom -> Superclass -> Class -> Subclass)
 
 use oxidems_lib::io::mgf::MgfParser;
+use oxidems_lib::sirius::Adduct;
 use oxidems_lib::sirius::canopus::CanopusClassifier;
 use oxidems_lib::sirius::fingerprint::FingerprintPredictor;
 use oxidems_lib::sirius::workflow::{
     AdductSearchStrategy, SiriusClusteringWorkflow, SiriusWorkflowConfig, WorkflowPreset,
 };
-use oxidems_lib::sirius::Adduct;
 use oxidems_lib::workflow::MassTolerance;
 use std::time::Instant;
 
@@ -22,7 +22,10 @@ fn main() {
     println!("=========================================================================");
 
     let model_path = "models/sirius_fingerprints.oxfp";
-    println!("\nLoading CSI:FingerID Model Weights from: {}...", model_path);
+    println!(
+        "\nLoading CSI:FingerID Model Weights from: {}...",
+        model_path
+    );
     let start_load = Instant::now();
     let predictor = FingerprintPredictor::load_from_file(model_path)
         .expect("Failed to load models/sirius_fingerprints.oxfp. Run training first!");
@@ -35,7 +38,9 @@ fn main() {
     let gnps_mgf = "test_files/gnps_eval_100.mgf";
     println!("\nIngesting GNPS Evaluation Spectra: {}...", gnps_mgf);
     let mut parser = MgfParser::default();
-    let records = parser.parse_file(gnps_mgf).expect("Failed to parse GNPS MGF file");
+    let records = parser
+        .parse_file(gnps_mgf)
+        .expect("Failed to parse GNPS MGF file");
     println!("  Parsed {} GNPS reference spectra", records.len());
 
     // Configure the integrated Sirius pipeline with fingerprint prediction and CANOPUS classification
@@ -56,12 +61,23 @@ fn main() {
         .with_fingerprint_predictor(predictor)
         .with_compound_classification(true);
 
-    println!("\n-------------------------------------------------------------------------------------------------------------------------");
+    println!(
+        "\n-------------------------------------------------------------------------------------------------------------------------"
+    );
     println!(
         "{:<3} | {:<24} | {:<9} | {:<12} | {:<6} | {:<28} | {:<22} | {:<6}",
-        "#", "Compound Name", "Prec m/z", "Top Formula", "Score", "ClassyFire Superclass", "ClassyFire Class", "Prob"
+        "#",
+        "Compound Name",
+        "Prec m/z",
+        "Top Formula",
+        "Score",
+        "ClassyFire Superclass",
+        "ClassyFire Class",
+        "Prob"
     );
-    println!("-------------------------------------------------------------------------------------------------------------------------");
+    println!(
+        "-------------------------------------------------------------------------------------------------------------------------"
+    );
 
     let mut annotated_count = 0;
     let mut total_pipeline_time_ms = 0.0;
@@ -100,26 +116,27 @@ fn main() {
                 let formula_str = top_cand.formula.to_string();
                 let score = top_cand.total_score;
 
-                let (superclass_str, class_str, prob) = if let Some(ref classif) = top_cand.classification {
-                    let sc = classif
-                        .superclass
-                        .as_ref()
-                        .map(|s| s.name.clone())
-                        .unwrap_or_else(|| "Unclassified".to_string());
-                    let cl = classif
-                        .class
-                        .as_ref()
-                        .map(|c| c.name.clone())
-                        .unwrap_or_else(|| "Unclassified".to_string());
-                    let p = classif
-                        .direct_parent
-                        .as_ref()
-                        .map(|d| d.probability)
-                        .unwrap_or(0.0);
-                    (sc, cl, p)
-                } else {
-                    ("N/A".to_string(), "N/A".to_string(), 0.0)
-                };
+                let (superclass_str, class_str, prob) =
+                    if let Some(ref classif) = top_cand.classification {
+                        let sc = classif
+                            .superclass
+                            .as_ref()
+                            .map(|s| s.name.clone())
+                            .unwrap_or_else(|| "Unclassified".to_string());
+                        let cl = classif
+                            .class
+                            .as_ref()
+                            .map(|c| c.name.clone())
+                            .unwrap_or_else(|| "Unclassified".to_string());
+                        let p = classif
+                            .direct_parent
+                            .as_ref()
+                            .map(|d| d.probability)
+                            .unwrap_or(0.0);
+                        (sc, cl, p)
+                    } else {
+                        ("N/A".to_string(), "N/A".to_string(), 0.0)
+                    };
 
                 let short_name: String = name.chars().take(24).collect();
                 let short_sc: String = superclass_str.chars().take(28).collect();
@@ -140,12 +157,28 @@ fn main() {
         }
     }
 
-    println!("-------------------------------------------------------------------------------------------------------------------------");
-    println!("                                         Pipeline Performance Summary                                                    ");
-    println!("-------------------------------------------------------------------------------------------------------------------------");
+    println!(
+        "-------------------------------------------------------------------------------------------------------------------------"
+    );
+    println!(
+        "                                         Pipeline Performance Summary                                                    "
+    );
+    println!(
+        "-------------------------------------------------------------------------------------------------------------------------"
+    );
     println!("  Total Spectra Processed:               {}", records.len());
-    println!("  Successfully Annotated:                {} ({:.1}%)", annotated_count, (annotated_count as f64 / records.len() as f64) * 100.0);
-    println!("  Avg. Pipeline Latency per Spectrum:    {:.2} ms (Tree MAP + Fingerprint NN + CANOPUS)", total_pipeline_time_ms / annotated_count.max(1) as f64);
-    println!("  Pipeline Throughput:                   {:.1} spectra/sec", 1000.0 / (total_pipeline_time_ms / annotated_count.max(1) as f64));
+    println!(
+        "  Successfully Annotated:                {} ({:.1}%)",
+        annotated_count,
+        (annotated_count as f64 / records.len() as f64) * 100.0
+    );
+    println!(
+        "  Avg. Pipeline Latency per Spectrum:    {:.2} ms (Tree MAP + Fingerprint NN + CANOPUS)",
+        total_pipeline_time_ms / annotated_count.max(1) as f64
+    );
+    println!(
+        "  Pipeline Throughput:                   {:.1} spectra/sec",
+        1000.0 / (total_pipeline_time_ms / annotated_count.max(1) as f64)
+    );
     println!("=========================================================================");
 }

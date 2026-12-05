@@ -76,7 +76,12 @@ fn read_solutions(path: &str) -> Vec<Solution> {
         col("PRECURSOR_MZ"),
         col("ION_MODE"),
     );
-    let c_max = c_ch.max(c_name).max(c_key).max(c_smiles).max(c_mz).max(c_mode);
+    let c_max = c_ch
+        .max(c_name)
+        .max(c_key)
+        .max(c_smiles)
+        .max(c_mz)
+        .max(c_mode);
 
     lines
         .filter_map(|line| {
@@ -107,10 +112,11 @@ fn read_candidates(path: &str) -> Vec<Candidate> {
         None => return Vec::new(),
     };
     let col = |name: &str| header.iter().position(|h| h == name);
-    let (c_smiles, c_key, c_formula) = match (col("SMILES"), col("InChIKey"), col("MolecularFormula")) {
-        (Some(a), Some(b), Some(c)) => (a, b, c),
-        _ => return Vec::new(),
-    };
+    let (c_smiles, c_key, c_formula) =
+        match (col("SMILES"), col("InChIKey"), col("MolecularFormula")) {
+            (Some(a), Some(b), Some(c)) => (a, b, c),
+            _ => return Vec::new(),
+        };
     let c_name = col("CompoundName");
 
     lines
@@ -195,13 +201,21 @@ fn combine(per_formula: &[(f64, Vec<(f64, usize)>)], mode: Combine) -> Vec<(f64,
             for (tree, members) in per_formula {
                 let n = members.len() as f64;
                 let mean = members.iter().map(|&(s, _)| s).sum::<f64>() / n;
-                let sd = (members.iter().map(|&(s, _)| (s - mean).powi(2)).sum::<f64>() / n)
+                let sd = (members
+                    .iter()
+                    .map(|&(s, _)| (s - mean).powi(2))
+                    .sum::<f64>()
+                    / n)
                     .sqrt()
                     .max(1e-9);
                 // The tree score enters as a per-formula offset in standardized units,
                 // so a better-explaining formula lifts all its structures by a
                 // comparable amount rather than an arbitrary one.
-                out.extend(members.iter().map(|&(s, i)| ((s - mean) / sd + tree / 10.0, i)));
+                out.extend(
+                    members
+                        .iter()
+                        .map(|&(s, i)| ((s - mean) / sd + tree / 10.0, i)),
+                );
             }
         }
     }
@@ -344,7 +358,9 @@ fn main() {
     // under, so an externally trained model's bits mean the same thing here.
     let searcher = match &predictor {
         Some(p) => FingerprintSearcher::for_predictor(p),
-        None => FingerprintSearcher::new(oxidems_lib::sirius::fingerprint::FingerprintDictionary::new()),
+        None => {
+            FingerprintSearcher::new(oxidems_lib::sirius::fingerprint::FingerprintDictionary::new())
+        }
     };
     let layout = searcher.dictionary().clone();
     // Peak budget for the trees this harness builds; must match what the fingerprint
@@ -381,16 +397,30 @@ fn main() {
     }
 
     println!("=========================================================================");
-    println!("  CASMI 2016 Category 2 — {} challenges, {polarity} mode", solutions.len());
+    println!(
+        "  CASMI 2016 Category 2 — {} challenges, {polarity} mode",
+        solutions.len()
+    );
     println!("  Model: {model_path}");
     println!("  Score combination: {}", get("--combine", "sum"));
-    println!("  Candidates: supplied by the contest{}", if oracle_formula { ", restricted to the true formula" } else { "" });
+    println!(
+        "  Candidates: supplied by the contest{}",
+        if oracle_formula {
+            ", restricted to the true formula"
+        } else {
+            ""
+        }
+    );
     println!("=========================================================================\n");
 
     let outcomes: Vec<Outcome> = solutions
         .par_iter()
         .map(|sol| {
-            let dir = if sol.positive { &spectra_dir_pos } else { &spectra_dir_neg };
+            let dir = if sol.positive {
+                &spectra_dir_pos
+            } else {
+                &spectra_dir_neg
+            };
             let peaks = read_peaks(&format!("{dir}/{}.mgf", sol.challenge));
             let mut candidates = read_candidates(&format!("{candidate_dir}/{}.csv", sol.challenge));
             let mut total_candidates = candidates.len();
@@ -403,7 +433,9 @@ fn main() {
                     formulas: 0,
                     rank: None,
                     scored: 0,
-                    answer_present: candidates.iter().any(|c| c.inchikey_block == sol.inchikey_block),
+                    answer_present: candidates
+                        .iter()
+                        .any(|c| c.inchikey_block == sol.inchikey_block),
                     answer_scored: false,
                     peaks: peaks.len(),
                     formulas_without_tree: 0,
@@ -444,7 +476,9 @@ fn main() {
                 v.truncate(max_peaks);
                 if v.len() < 2 { Vec::new() } else { v }
             } else {
-                workflow.preprocess_peaks_for_tree(&peaks, sol.precursor_mz, charge).unwrap_or_default()
+                workflow
+                    .preprocess_peaks_for_tree(&peaks, sol.precursor_mz, charge)
+                    .unwrap_or_default()
             };
             let cleaned = match (!cleaned.is_empty()).then_some(cleaned) {
                 Some(p) => p,
@@ -456,20 +490,26 @@ fn main() {
                         formulas: 0,
                         rank: None,
                         scored: 0,
-                        answer_present: candidates.iter().any(|c| c.inchikey_block == sol.inchikey_block),
+                        answer_present: candidates
+                            .iter()
+                            .any(|c| c.inchikey_block == sol.inchikey_block),
                         answer_scored: false,
                         peaks: peaks.len(),
                         formulas_without_tree: 0,
-                    answer_tanimoto: None,
-                    winner_similarity: None,
-                    winner_same_formula: None,
-                    score_gap: None,
-                    winner_name: None,
-                    }
+                        answer_tanimoto: None,
+                        winner_similarity: None,
+                        winner_same_formula: None,
+                        score_gap: None,
+                        winner_name: None,
+                    };
                 }
             };
 
-            let adduct = if sol.positive { Adduct::protonated() } else { Adduct::deprotonated() };
+            let adduct = if sol.positive {
+                Adduct::protonated()
+            } else {
+                Adduct::deprotonated()
+            };
             let builder = FragmentationTreeBuilder::new(TreeSolverConfig {
                 tolerance: MassTolerance::Ppm(20.0),
                 adduct: adduct.clone(),
@@ -499,8 +539,7 @@ fn main() {
                     continue;
                 }
                 if let Some(sink) = &graph_sink {
-                    let (gn, ge, gf) =
-                        oxidems_lib::sirius::fingerprint::tree_graph(&tree, 1);
+                    let (gn, ge, gf) = oxidems_lib::sirius::fingerprint::tree_graph(&tree, 1);
                     let line = serde_json::json!({
                         "challenge": sol.challenge,
                         "formula": formula.to_string(),
@@ -519,15 +558,16 @@ fn main() {
                 let features = extractor.extract(&tree);
                 // An externally supplied prediction replaces the built-in model, so
                 // both are scored by identical retrieval code.
-                let mut predicted = match external_fp.get(&(sol.challenge.clone(), formula.to_string())) {
-                    Some(p) => oxidems_lib::sirius::fingerprint::PredictedFingerprint {
-                        probabilities: p.clone(),
-                    },
-                    None => predictor
-                        .as_ref()
-                        .expect("no model and no external prediction for this tree")
-                        .predict(&features.features),
-                };
+                let mut predicted =
+                    match external_fp.get(&(sol.challenge.clone(), formula.to_string())) {
+                        Some(p) => oxidems_lib::sirius::fingerprint::PredictedFingerprint {
+                            probabilities: p.clone(),
+                        },
+                        None => predictor
+                            .as_ref()
+                            .expect("no model and no external prediction for this tree")
+                            .predict(&features.features),
+                    };
                 let _ = no_formula_mask;
                 let table = searcher.prepare(&predicted);
 
@@ -539,8 +579,9 @@ fn main() {
                     };
                     let fp = BinaryFingerprint::from_bits(bits);
                     if candidates[i].inchikey_block == sol.inchikey_block {
-                        answer_tanimoto =
-                            Some(FingerprintSearcher::tanimoto_similarity(&predicted, &fp, 0.5));
+                        answer_tanimoto = Some(FingerprintSearcher::tanimoto_similarity(
+                            &predicted, &fp, 0.5,
+                        ));
                     }
                     let s = if oracle_fingerprint {
                         match &truth_fp {
@@ -575,7 +616,8 @@ fn main() {
                     let winner = layout.ground_truth_fingerprint(&candidates[top_i].smiles);
                     if let (Some(t), Some(w)) = (truth, winner) {
                         winner_similarity = Some(
-                            BinaryFingerprint::from_bits(t).tanimoto(&BinaryFingerprint::from_bits(w)),
+                            BinaryFingerprint::from_bits(t)
+                                .tanimoto(&BinaryFingerprint::from_bits(w)),
                         );
                     }
                     winner_same_formula =
@@ -599,7 +641,9 @@ fn main() {
                 formulas,
                 rank,
                 scored: scored.len(),
-                answer_present: candidates.iter().any(|c| c.inchikey_block == sol.inchikey_block),
+                answer_present: candidates
+                    .iter()
+                    .any(|c| c.inchikey_block == sol.inchikey_block),
                 answer_scored: scored
                     .iter()
                     .any(|(_, i)| candidates[*i].inchikey_block == sol.inchikey_block),
@@ -616,14 +660,22 @@ fn main() {
 
     let scored: Vec<&Outcome> = outcomes.iter().filter(|o| o.rank.is_some()).collect();
     let n = solutions.len() as f64;
-    let hit = |k: usize| outcomes.iter().filter(|o| o.rank.is_some_and(|r| r <= k)).count();
+    let hit = |k: usize| {
+        outcomes
+            .iter()
+            .filter(|o| o.rank.is_some_and(|r| r <= k))
+            .count()
+    };
 
     let mut cand_counts: Vec<usize> = outcomes.iter().map(|o| o.candidates).collect();
     cand_counts.sort_unstable();
     let mut ranks: Vec<usize> = scored.iter().filter_map(|o| o.rank).collect();
     ranks.sort_unstable();
 
-    println!("  Challenges attempted:                  {}", solutions.len());
+    println!(
+        "  Challenges attempted:                  {}",
+        solutions.len()
+    );
     println!("  Answer present in the candidate list:  {}", scored.len());
     println!(
         "  Candidates per challenge:              median {}, max {}",
@@ -631,10 +683,26 @@ fn main() {
         cand_counts.last().copied().unwrap_or(0)
     );
     println!();
-    println!("  Top-1:  {:>3} ({:.1}%)", hit(1), hit(1) as f64 / n * 100.0);
-    println!("  Top-3:  {:>3} ({:.1}%)", hit(3), hit(3) as f64 / n * 100.0);
-    println!("  Top-5:  {:>3} ({:.1}%)", hit(5), hit(5) as f64 / n * 100.0);
-    println!("  Top-10: {:>3} ({:.1}%)", hit(10), hit(10) as f64 / n * 100.0);
+    println!(
+        "  Top-1:  {:>3} ({:.1}%)",
+        hit(1),
+        hit(1) as f64 / n * 100.0
+    );
+    println!(
+        "  Top-3:  {:>3} ({:.1}%)",
+        hit(3),
+        hit(3) as f64 / n * 100.0
+    );
+    println!(
+        "  Top-5:  {:>3} ({:.1}%)",
+        hit(5),
+        hit(5) as f64 / n * 100.0
+    );
+    println!(
+        "  Top-10: {:>3} ({:.1}%)",
+        hit(10),
+        hit(10) as f64 / n * 100.0
+    );
     if !ranks.is_empty() {
         println!(
             "  Median rank of the correct answer:     {}",
@@ -651,9 +719,15 @@ fn main() {
     let scored_total: usize = outcomes.iter().map(|o| o.scored).sum();
     let candidate_total: usize = outcomes.iter().map(|o| o.candidates).sum();
     println!("\n  Failure breakdown");
-    println!("    answer never in the candidate list:  {}", solutions.len() - present);
+    println!(
+        "    answer never in the candidate list:  {}",
+        solutions.len() - present
+    );
     println!("    answer present but never scored:     {dropped}");
-    println!("    answer scored but not ranked first:  {}", answer_scored - hit(1));
+    println!(
+        "    answer scored but not ranked first:  {}",
+        answer_scored - hit(1)
+    );
     println!(
         "    candidates reaching the scorer:      {scored_total} of {candidate_total} ({:.1}%)",
         scored_total as f64 / candidate_total.max(1) as f64 * 100.0
@@ -682,8 +756,14 @@ fn main() {
         let mean_sim = sims.iter().sum::<f64>() / sims.len() as f64;
         let close = sims.iter().filter(|&&s| s >= 0.6).count();
         let unrelated = sims.iter().filter(|&&s| s < 0.3).count();
-        let same_formula = losses.iter().filter(|o| o.winner_same_formula == Some(true)).count();
-        println!("\n  What outranked the answer, over {} losses", losses.len());
+        let same_formula = losses
+            .iter()
+            .filter(|o| o.winner_same_formula == Some(true))
+            .count();
+        println!(
+            "\n  What outranked the answer, over {} losses",
+            losses.len()
+        );
         println!("    structural similarity of winner to truth: mean {mean_sim:.3}");
         println!(
             "    winner is a close analogue (Tanimoto >= 0.6):  {close} ({:.0}%)",
@@ -701,16 +781,28 @@ fn main() {
         if !near.is_empty() {
             let mut g = near.clone();
             g.sort_by(|a, b| a.partial_cmp(b).unwrap());
-            println!("    median score gap to the winner:               {:.2}", g[g.len() / 2]);
+            println!(
+                "    median score gap to the winner:               {:.2}",
+                g[g.len() / 2]
+            );
         }
 
         println!("\n  Examples of near misses (answer at rank 2-5):");
-        for o in losses.iter().filter(|o| o.rank.is_some_and(|r| (2..=5).contains(&r))).take(6) {
+        for o in losses
+            .iter()
+            .filter(|o| o.rank.is_some_and(|r| (2..=5).contains(&r)))
+            .take(6)
+        {
             println!(
                 "    {:<32} rank {} | winner {:<28} similarity {:.2}",
                 o.name.chars().take(30).collect::<String>(),
                 o.rank.unwrap_or(0),
-                o.winner_name.as_deref().unwrap_or("").chars().take(26).collect::<String>(),
+                o.winner_name
+                    .as_deref()
+                    .unwrap_or("")
+                    .chars()
+                    .take(26)
+                    .collect::<String>(),
                 o.winner_similarity.unwrap_or(0.0)
             );
         }

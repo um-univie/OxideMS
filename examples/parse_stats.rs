@@ -47,8 +47,7 @@ fn stdev(values: &[f64], m: f64) -> f64 {
     if values.len() < 2 {
         return 0.0;
     }
-    let variance =
-        values.iter().map(|v| (v - m).powi(2)).sum::<f64>() / (values.len() - 1) as f64;
+    let variance = values.iter().map(|v| (v - m).powi(2)).sum::<f64>() / (values.len() - 1) as f64;
     variance.sqrt()
 }
 
@@ -62,17 +61,25 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     let sequential = args.iter().any(|a| a == "--sequential");
     let quickxml = args.iter().any(|a| a == "--quickxml");
-    let positional: Vec<&String> = args.iter().skip(1).filter(|a| !a.starts_with("--")).collect();
+    let positional: Vec<&String> = args
+        .iter()
+        .skip(1)
+        .filter(|a| !a.starts_with("--"))
+        .collect();
     if positional.len() < 2 {
         eprintln!("Usage: parse_stats <mgf|mzml> <file> [reps] [--sequential] [--quickxml]");
-        eprintln!("  --quickxml: mzml only -- use the quick_xml fallback tokenizer instead of the default hand-rolled one");
+        eprintln!(
+            "  --quickxml: mzml only -- use the quick_xml fallback tokenizer instead of the default hand-rolled one"
+        );
         std::process::exit(2);
     }
     let format = positional[0].as_str();
     let path = positional[1].as_str();
     let reps: usize = positional.get(2).and_then(|s| s.parse().ok()).unwrap_or(7);
 
-    let file_size_mb = std::fs::metadata(path).map(|m| m.len() as f64 / (1024.0 * 1024.0)).unwrap_or(0.0);
+    let file_size_mb = std::fs::metadata(path)
+        .map(|m| m.len() as f64 / (1024.0 * 1024.0))
+        .unwrap_or(0.0);
 
     println!("warming page cache for {path} ...");
     warm_page_cache(path).expect("failed to warm page cache");
@@ -88,8 +95,9 @@ fn main() {
         if sequential { "sequential" } else { "parallel" },
         if quickxml { "quickxml" } else { "fast" },
     );
-    let results: Vec<RepResult> =
-        (0..reps).map(|_| run_once(format, path, sequential, quickxml)).collect();
+    let results: Vec<RepResult> = (0..reps)
+        .map(|_| run_once(format, path, sequential, quickxml))
+        .collect();
 
     let times: Vec<f64> = results.iter().map(|r| r.seconds).collect();
     let m = mean(&times);

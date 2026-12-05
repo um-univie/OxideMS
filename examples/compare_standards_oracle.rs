@@ -29,7 +29,11 @@ fn parse_ms_file(path: &str, default_formula: &str) -> Option<StandardSpectrum> 
         if trimmed.starts_with(">compound") {
             name = trimmed.trim_start_matches(">compound").trim().to_string();
         } else if trimmed.starts_with(">parentmass") {
-            precursor_mz = trimmed.trim_start_matches(">parentmass").trim().parse().unwrap_or(0.0);
+            precursor_mz = trimmed
+                .trim_start_matches(">parentmass")
+                .trim()
+                .parse()
+                .unwrap_or(0.0);
         } else if trimmed.starts_with(">ionization") {
             let ion_str = trimmed.trim_start_matches(">ionization").trim();
             if ion_str.contains("-") {
@@ -42,7 +46,8 @@ fn parse_ms_file(path: &str, default_formula: &str) -> Option<StandardSpectrum> 
         } else if in_peaks && !trimmed.is_empty() {
             let parts: Vec<&str> = trimmed.split_whitespace().collect();
             if parts.len() >= 2 {
-                if let (Ok(mz), Ok(intensity)) = (parts[0].parse::<f64>(), parts[1].parse::<f32>()) {
+                if let (Ok(mz), Ok(intensity)) = (parts[0].parse::<f64>(), parts[1].parse::<f32>())
+                {
                     peaks.push(Peak { mz, intensity });
                 }
             }
@@ -69,21 +74,9 @@ fn main() {
     println!("=========================================================================\n");
 
     let standards = [
-        (
-            "hercynine_standard.ms",
-            "C9H15N3O2",
-            "Hercynine",
-        ),
-        (
-            "gaba_arg_standard.ms",
-            "C10H21N5O3",
-            "GABA-Arg",
-        ),
-        (
-            "lpc19-0_standard.ms",
-            "C27H56NO7P",
-            "LPC 19:0 (Lipid)",
-        ),
+        ("hercynine_standard.ms", "C9H15N3O2", "Hercynine"),
+        ("gaba_arg_standard.ms", "C10H21N5O3", "GABA-Arg"),
+        ("lpc19-0_standard.ms", "C27H56NO7P", "LPC 19:0 (Lipid)"),
     ];
 
     let tolerance = MassTolerance::Ppm(15.0);
@@ -95,11 +88,16 @@ fn main() {
         std::process::exit(2)
     });
     for (file_name, formula_str, label) in standards {
-        let path_buf = std::path::Path::new(&ms_pred_dir).join("data/exp_specs/clinical").join(file_name);
+        let path_buf = std::path::Path::new(&ms_pred_dir)
+            .join("data/exp_specs/clinical")
+            .join(file_name);
         let path = path_buf.to_string_lossy();
         let path = path.as_ref();
         println!("-------------------------------------------------------------------------");
-        println!("Analyzing Standard: {} (Ground Truth: {})", label, formula_str);
+        println!(
+            "Analyzing Standard: {} (Ground Truth: {})",
+            label, formula_str
+        );
         println!("File: {}", path);
 
         let spec = match parse_ms_file(path, formula_str) {
@@ -113,7 +111,12 @@ fn main() {
         let neutral_mass = spec.adduct.ion_mz_to_neutral_mass(spec.precursor_mz);
 
         // Clean peaks
-        let max_int = spec.peaks.iter().map(|p| p.intensity).fold(0.0f32, f32::max).max(1e-6);
+        let max_int = spec
+            .peaks
+            .iter()
+            .map(|p| p.intensity)
+            .fold(0.0f32, f32::max)
+            .max(1e-6);
         let mut clean_peaks: Vec<Peak> = spec
             .peaks
             .iter()
@@ -160,7 +163,10 @@ fn main() {
 
         println!("Candidate Precursors: {}", candidate_precursors.len());
         println!("Ground Truth Rank:    #{}", rank);
-        println!("Analysis Time:        {:.2} ms", elapsed.as_secs_f64() * 1000.0);
+        println!(
+            "Analysis Time:        {:.2} ms",
+            elapsed.as_secs_f64() * 1000.0
+        );
 
         println!("\nTop-5 Ranked Formula Candidates:");
         for (i, (f, tree)) in scored_trees.iter().take(5).enumerate() {

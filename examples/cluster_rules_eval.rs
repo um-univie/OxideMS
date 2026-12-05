@@ -47,10 +47,25 @@ const RECORD_SHARE: f32 = 0.05;
 
 fn residue(c: u8) -> f64 {
     match c {
-        b'G' => 57.02146, b'A' => 71.03711, b'S' => 87.03203, b'P' => 97.05276, b'V' => 99.06841,
-        b'T' => 101.04768, b'C' => 103.00919 + 57.02146, b'L' | b'I' => 113.08406, b'N' => 114.04293,
-        b'D' => 115.02694, b'Q' => 128.05858, b'K' => 128.09496, b'E' => 129.04259, b'M' => 131.04049,
-        b'H' => 137.05891, b'F' => 147.06841, b'R' => 156.10111, b'Y' => 163.06333, b'W' => 186.07931,
+        b'G' => 57.02146,
+        b'A' => 71.03711,
+        b'S' => 87.03203,
+        b'P' => 97.05276,
+        b'V' => 99.06841,
+        b'T' => 101.04768,
+        b'C' => 103.00919 + 57.02146,
+        b'L' | b'I' => 113.08406,
+        b'N' => 114.04293,
+        b'D' => 115.02694,
+        b'Q' => 128.05858,
+        b'K' => 128.09496,
+        b'E' => 129.04259,
+        b'M' => 131.04049,
+        b'H' => 137.05891,
+        b'F' => 147.06841,
+        b'R' => 156.10111,
+        b'Y' => 163.06333,
+        b'W' => 186.07931,
         _ => 0.0,
     }
 }
@@ -59,8 +74,17 @@ fn residue(c: u8) -> f64 {
 /// the precursor carries three or more charges. Cysteine is
 /// carbamidomethylated; `oxidized` adds 15.9949 to every methionine.
 fn fragment_ions(peptide: &[u8], charge: i8, oxidized: bool) -> Vec<f64> {
-    let masses: Vec<f64> =
-        peptide.iter().map(|&c| residue(c) + if oxidized && c == b'M' { 15.994915 } else { 0.0 }).collect();
+    let masses: Vec<f64> = peptide
+        .iter()
+        .map(|&c| {
+            residue(c)
+                + if oxidized && c == b'M' {
+                    15.994915
+                } else {
+                    0.0
+                }
+        })
+        .collect();
     let total: f64 = masses.iter().sum();
     let mut ions = Vec::new();
     let mut prefix = 0.0;
@@ -112,12 +136,24 @@ fn evidence(
 ) -> Evidence {
     let peaks = &spectrum.spectrum.peaks;
     let charge = spectrum.charge();
-    let total: f32 = peaks.iter().map(|p| p.intensity).sum::<f32>().max(f32::MIN_POSITIVE);
+    let total: f32 = peaks
+        .iter()
+        .map(|p| p.intensity)
+        .sum::<f32>()
+        .max(f32::MIN_POSITIVE);
     let (own_share, own_mask) = ion_variants(own, charge)
         .iter()
         .map(|ions| {
-            let mask: Vec<bool> = peaks.iter().map(|p| hits(ions, p.mz as f64, tolerance)).collect();
-            let matched: f32 = peaks.iter().zip(&mask).filter(|(_, own)| **own).map(|(p, _)| p.intensity).sum();
+            let mask: Vec<bool> = peaks
+                .iter()
+                .map(|p| hits(ions, p.mz as f64, tolerance))
+                .collect();
+            let matched: f32 = peaks
+                .iter()
+                .zip(&mask)
+                .filter(|(_, own)| **own)
+                .map(|(p, _)| p.intensity)
+                .sum();
             (matched / total, mask)
         })
         .max_by(|a, b| a.0.total_cmp(&b.0))
@@ -127,17 +163,29 @@ fn evidence(
             .iter()
             .map(|ions| {
                 let (mut matched, mut count) = (0.0f32, 0usize);
-                for (p, _) in peaks.iter().zip(&own_mask).filter(|(p, own)| !**own && hits(ions, p.mz as f64, tolerance)) {
+                for (p, _) in peaks
+                    .iter()
+                    .zip(&own_mask)
+                    .filter(|(p, own)| !**own && hits(ions, p.mz as f64, tolerance))
+                {
                     matched += p.intensity;
                     count += 1;
                 }
                 // One dominant peak landing on an ion by chance is not
                 // evidence of a second peptide; a ladder of them is.
-                if count >= min_peaks { matched / total } else { 0.0 }
+                if count >= min_peaks {
+                    matched / total
+                } else {
+                    0.0
+                }
             })
             .fold(0.0, f32::max)
     };
-    let mut result = Evidence { own_share, candidates: candidates.len() as u32, ..Default::default() };
+    let mut result = Evidence {
+        own_share,
+        candidates: candidates.len() as u32,
+        ..Default::default()
+    };
     for &candidate in candidates {
         let sequence = peptides[candidate as usize].as_bytes();
         let share = foreign_share(sequence);
@@ -210,7 +258,13 @@ fn completeness(best: &[u64], totals: &[u64]) -> f64 {
 /// `cluster_of[id]` is the cluster of spectrum `id`, negative when it is in
 /// none; `clustered` is how many spectra are in clusters, `clusters` and
 /// `largest` describe them.
-fn score(truth: &Truth, cluster_of: &[i64], clustered: usize, clusters: usize, largest: usize) -> Scores {
+fn score(
+    truth: &Truth,
+    cluster_of: &[i64],
+    clustered: usize,
+    clusters: usize,
+    largest: usize,
+) -> Scores {
     let mut members: HashMap<i64, Vec<u32>> = HashMap::new();
     for (id, &cluster) in cluster_of.iter().enumerate() {
         if cluster >= 0 && truth.identity[id] != UNLABELLED {
@@ -221,7 +275,8 @@ fn score(truth: &Truth, cluster_of: &[i64], clustered: usize, clusters: usize, l
     let mut best_charge = vec![0u64; truth.charge_totals.len()];
     let mut best_mass = vec![0u64; truth.mass_totals.len()];
     let (mut majority, mut labelled, mut pair_total, mut pair_correct) = (0u64, 0u64, 0u64, 0u64);
-    let (mut clean_majority, mut clean_labelled, mut clean_total, mut clean_correct) = (0u64, 0u64, 0u64, 0u64);
+    let (mut clean_majority, mut clean_labelled, mut clean_total, mut clean_correct) =
+        (0u64, 0u64, 0u64, 0u64);
     let (mut allowed, mut flagged) = (0u64, 0u64);
     let mut counts: HashMap<u32, u64> = HashMap::new();
     let mut clean: HashMap<u32, u64> = HashMap::new();
@@ -270,7 +325,10 @@ fn score(truth: &Truth, cluster_of: &[i64], clustered: usize, clusters: usize, l
             }
         }
 
-        for (group_of, best) in [(&truth.charge_group, &mut best_charge), (&truth.mass_group, &mut best_mass)] {
+        for (group_of, best) in [
+            (&truth.charge_group, &mut best_charge),
+            (&truth.mass_group, &mut best_mass),
+        ] {
             groups.clear();
             for &id in ids {
                 let group = group_of[id as usize];
@@ -301,7 +359,9 @@ fn score(truth: &Truth, cluster_of: &[i64], clustered: usize, clusters: usize, l
 }
 
 fn parse_list(text: &str) -> Vec<f32> {
-    text.split(',').map(|v| v.parse().expect("number")).collect()
+    text.split(',')
+        .map(|v| v.parse().expect("number"))
+        .collect()
 }
 
 fn main() {
@@ -312,9 +372,12 @@ fn main() {
     let (mut measure, mut metabolomics) = (OverlapMeasure::Jaccard, false);
     let mut csv_runs: Vec<(String, String)> = Vec::new();
     let (mut epsilons, mut overlaps): (Vec<f32>, Vec<f32>) = (Vec::new(), vec![0.0]);
-    let (mut window, mut min_share, mut min_ratio, mut min_peaks) = (1.0f64, 0.15f32, 0.4f32, 6usize);
+    let (mut window, mut min_share, mut min_ratio, mut min_peaks) =
+        (1.0f64, 0.15f32, 0.4f32, 6usize);
     while let Some(flag) = args.next() {
-        let value = args.next().unwrap_or_else(|| panic!("{flag} needs a value"));
+        let value = args
+            .next()
+            .unwrap_or_else(|| panic!("{flag} needs a value"));
         match flag.as_str() {
             "--csv" => {
                 let (name, path) = value.split_once('=').expect("--csv name=path");
@@ -339,19 +402,32 @@ fn main() {
             other => panic!("unknown option {other}"),
         }
     }
-    let mut experiment = if metabolomics { SpectralExperiment::metabolomics() } else { SpectralExperiment::proteomics() };
+    let mut experiment = if metabolomics {
+        SpectralExperiment::metabolomics()
+    } else {
+        SpectralExperiment::proteomics()
+    };
     experiment.engine.overlap_measure = measure;
 
     // (file, scan) -> (USI, peptide with I/L merged), from USIs of the form
     // `mzspec:<pxd>:<file>:scan:<n>`.
     let mut labels: HashMap<(String, usize), (String, String)> = HashMap::new();
-    for line in BufReader::new(std::fs::File::open(&labels_path).expect("labels csv")).lines().skip(1) {
+    for line in BufReader::new(std::fs::File::open(&labels_path).expect("labels csv"))
+        .lines()
+        .skip(1)
+    {
         let line = line.unwrap();
         let mut parts = line.splitn(3, ',');
         let usi_text = parts.next().unwrap();
         let usi: Vec<&str> = usi_text.split(':').collect();
-        if let (Some(file), Some(Ok(scan)), Some(peptide)) = (usi.get(2), usi.get(4).map(|s| s.parse()), parts.next()) {
-            let peptide = if metabolomics { peptide.trim().to_string() } else { peptide.replace('I', "L") };
+        if let (Some(file), Some(Ok(scan)), Some(peptide)) =
+            (usi.get(2), usi.get(4).map(|s| s.parse()), parts.next())
+        {
+            let peptide = if metabolomics {
+                peptide.trim().to_string()
+            } else {
+                peptide.replace('I', "L")
+            };
             labels.insert((file.to_string(), scan), (usi_text.to_string(), peptide));
         }
     }
@@ -392,7 +468,11 @@ fn main() {
     let mut identity = vec![UNLABELLED; n_ids];
     let mut usi_of: HashMap<usize, &str> = HashMap::new();
     for (id, meta) in experiment.metadata.iter().enumerate() {
-        let (Some(file), Some(scan)) = (experiment.file_names.get(meta.file_index), meta.scan_number) else { continue };
+        let (Some(file), Some(scan)) =
+            (experiment.file_names.get(meta.file_index), meta.scan_number)
+        else {
+            continue;
+        };
         let key = (file.clone(), scan);
         if let Some((usi, peptide)) = labels.get(&key) {
             identity[id] = peptide_ids[peptide.as_str()];
@@ -405,10 +485,15 @@ fn main() {
 
     // Charge groups and mass groups over the labelled spectra that survived
     // preprocessing.
-    let kept: Vec<usize> = (0..n_ids).filter(|&id| identity[id] != UNLABELLED && slot_of[id] != u32::MAX).collect();
+    let kept: Vec<usize> = (0..n_ids)
+        .filter(|&id| identity[id] != UNLABELLED && slot_of[id] != u32::MAX)
+        .collect();
     let mut by_peptide_charge: HashMap<(u32, i8), Vec<usize>> = HashMap::new();
     for &id in &kept {
-        by_peptide_charge.entry((identity[id], spectrum_of(id).charge())).or_default().push(id);
+        by_peptide_charge
+            .entry((identity[id], spectrum_of(id).charge()))
+            .or_default()
+            .push(id);
     }
     let mut charge_group = vec![UNLABELLED; n_ids];
     let mut mass_group = vec![UNLABELLED; n_ids];
@@ -420,13 +505,20 @@ fn main() {
     keys.sort_unstable();
     for key in keys {
         let ids = by_peptide_charge.get_mut(&key).unwrap();
-        ids.sort_unstable_by(|&a, &b| spectrum_of(a).precursor_mz.total_cmp(&spectrum_of(b).precursor_mz));
+        ids.sort_unstable_by(|&a, &b| {
+            spectrum_of(a)
+                .precursor_mz
+                .total_cmp(&spectrum_of(b).precursor_mz)
+        });
         let (mut sum, mut previous) = (0.0f64, f64::NEG_INFINITY);
         for &id in ids.iter() {
             let mz = spectrum_of(id).precursor_mz as f64;
             if mz - previous > precursor_tolerance.tolerance_at(mz as _) as f64 {
                 if let Some(&count) = mass_totals.last().filter(|_| previous.is_finite()) {
-                    windows.entry(key.1).or_default().push((sum / count as f64, key.0));
+                    windows
+                        .entry(key.1)
+                        .or_default()
+                        .push((sum / count as f64, key.0));
                 }
                 mass_totals.push(0);
                 sum = 0.0;
@@ -437,7 +529,10 @@ fn main() {
             mass_group[id] = mass_totals.len() as u32 - 1;
             charge_group[id] = charge_totals.len() as u32;
         }
-        windows.entry(key.1).or_default().push((sum / *mass_totals.last().unwrap() as f64, key.0));
+        windows
+            .entry(key.1)
+            .or_default()
+            .push((sum / *mass_totals.last().unwrap() as f64, key.0));
         charge_totals.push(ids.len() as u64);
     }
     for list in windows.values_mut() {
@@ -464,19 +559,34 @@ fn main() {
             if metabolomics {
                 return Evidence::default();
             }
-            let mut candidates: Vec<u32> = windows.get(&spectrum.charge()).map_or(Vec::new(), |list| {
-                let from = list.partition_point(|&(m, _)| m < mz - window);
-                list[from..].iter().take_while(|&&(m, _)| m <= mz + window).map(|&(_, p)| p).filter(|&p| p != own).collect()
-            });
+            let mut candidates: Vec<u32> =
+                windows.get(&spectrum.charge()).map_or(Vec::new(), |list| {
+                    let from = list.partition_point(|&(m, _)| m < mz - window);
+                    list[from..]
+                        .iter()
+                        .take_while(|&&(m, _)| m <= mz + window)
+                        .map(|&(_, p)| p)
+                        .filter(|&p| p != own)
+                        .collect()
+                });
             candidates.sort_unstable();
             candidates.dedup();
-            evidence(spectrum, peptides[own as usize].as_bytes(), &candidates, &peptides, fragment_tolerance as f64, min_peaks)
+            evidence(
+                spectrum,
+                peptides[own as usize].as_bytes(),
+                &candidates,
+                &peptides,
+                fragment_tolerance as f64,
+                min_peaks,
+            )
         })
         .collect();
-    let passes = |share: f32, own: f32, threshold: f32| share >= threshold && share >= min_ratio * own;
+    let passes =
+        |share: f32, own: f32, threshold: f32| share >= threshold && share >= min_ratio * own;
     let mut own_shares: Vec<f32> = found.iter().map(|e| e.own_share).collect();
     own_shares.sort_unstable_by(|a, b| a.total_cmp(b));
-    let mean_candidates = found.iter().map(|e| e.candidates as f64).sum::<f64>() / found.len().max(1) as f64;
+    let mean_candidates =
+        found.iter().map(|e| e.candidates as f64).sum::<f64>() / found.len().max(1) as f64;
     println!(
         "\nsecond peptides: candidates share the charge and lie within {window} m/z; {mean_candidates:.1} per spectrum on average ({:.0}s)",
         started.elapsed().as_secs_f64()
@@ -486,11 +596,26 @@ fn main() {
         own_shares[own_shares.len() / 2],
         own_shares[own_shares.len() / 10]
     );
-    println!("  flagged = a second peptide's own ions carry >= threshold of the intensity on >= {min_peaks} peaks, and >= {min_ratio} x the labelled share");
-    println!("  {:>9} {:>12} {:>12} {:>24}", "threshold", "real", "reversed", "estimated false share");
+    println!(
+        "  flagged = a second peptide's own ions carry >= threshold of the intensity on >= {min_peaks} peaks, and >= {min_ratio} x the labelled share"
+    );
+    println!(
+        "  {:>9} {:>12} {:>12} {:>24}",
+        "threshold", "real", "reversed", "estimated false share"
+    );
     for threshold in [0.05f32, 0.10, 0.15, 0.20, 0.30] {
-        let real = found.iter().filter(|e| e.others.iter().any(|&(_, s)| passes(s, e.own_share, threshold))).count();
-        let reversed = found.iter().filter(|e| passes(e.best_decoy, e.own_share, threshold)).count();
+        let real = found
+            .iter()
+            .filter(|e| {
+                e.others
+                    .iter()
+                    .any(|&(_, s)| passes(s, e.own_share, threshold))
+            })
+            .count();
+        let reversed = found
+            .iter()
+            .filter(|e| passes(e.best_decoy, e.own_share, threshold))
+            .count();
         println!(
             "  {threshold:>9.2} {:>11.3}% {:>11.3}% {:>23.1}%",
             100.0 * real as f64 / found.len() as f64,
@@ -500,16 +625,28 @@ fn main() {
     }
     let mut second: Vec<Vec<u32>> = vec![Vec::new(); n_ids];
     for (&id, e) in kept.iter().zip(&found) {
-        second[id] = e.others.iter().filter(|&&(_, s)| passes(s, e.own_share, min_share)).map(|&(p, _)| p).collect();
+        second[id] = e
+            .others
+            .iter()
+            .filter(|&&(_, s)| passes(s, e.own_share, min_share))
+            .map(|&(p, _)| p)
+            .collect();
     }
     let n_flagged = second.iter().filter(|s| !s.is_empty()).count();
-    println!("  using threshold {min_share}: {n_flagged} of {} labelled spectra flagged", kept.len());
+    println!(
+        "  using threshold {min_share}: {n_flagged} of {} labelled spectra flagged",
+        kept.len()
+    );
 
-    let mut identity_csv =
-        String::from("USI,PeptideSequence,charge,precursor_mz,charge_group,mass_group,own_share,best_reversed_share,second_peptides\n");
+    let mut identity_csv = String::from(
+        "USI,PeptideSequence,charge,precursor_mz,charge_group,mass_group,own_share,best_reversed_share,second_peptides\n",
+    );
     for (&id, e) in kept.iter().zip(&found) {
         let spectrum = spectrum_of(id);
-        let seconds: Vec<&str> = second[id].iter().map(|&p| peptides[p as usize].as_str()).collect();
+        let seconds: Vec<&str> = second[id]
+            .iter()
+            .map(|&p| peptides[p as usize].as_str())
+            .collect();
         identity_csv += &format!(
             "{},{},{},{:.5},{},{},{:.4},{:.4},{}\n",
             usi_of[&id],
@@ -525,15 +662,36 @@ fn main() {
     }
     std::fs::write(format!("{out_prefix}_identity.csv"), identity_csv).expect("write identity csv");
 
-    let truth = Truth { identity, charge_group, mass_group, second, peptide_totals, charge_totals, mass_totals, raw_total };
+    let truth = Truth {
+        identity,
+        charge_group,
+        mass_group,
+        second,
+        peptide_totals,
+        charge_totals,
+        mass_totals,
+        raw_total,
+    };
 
     // ---------- clusterings ----------
     let mut rows: Vec<(String, f32, f32, Scores)> = Vec::new();
-    let report = |name: &str, epsilon: f32, overlap: f32, s: Scores, rows: &mut Vec<(String, f32, f32, Scores)>| {
+    let report = |name: &str,
+                  epsilon: f32,
+                  overlap: f32,
+                  s: Scores,
+                  rows: &mut Vec<(String, f32, f32, Scores)>| {
         println!(
             "{name:<34} rate {:.4}  purity {:.5} (unflagged {:.5})  pair error {:.5} (unflagged {:.5}, second allowed {:.5})  completeness {:.4} / {:.4} / {:.4}  largest {}",
-            s.clustering_rate, s.purity, s.purity_unflagged, s.pair_error, s.pair_error_unflagged,
-            s.pair_error_second_allowed, s.completeness_peptide, s.completeness_charge, s.completeness_mass, s.largest
+            s.clustering_rate,
+            s.purity,
+            s.purity_unflagged,
+            s.pair_error,
+            s.pair_error_unflagged,
+            s.pair_error_second_allowed,
+            s.completeness_peptide,
+            s.completeness_charge,
+            s.completeness_mass,
+            s.largest
         );
         rows.push((name.to_string(), epsilon, overlap, s));
     };
@@ -559,7 +717,13 @@ fn main() {
         }
         let clustered: usize = sizes.values().sum();
         let largest = sizes.values().max().copied().unwrap_or(0);
-        report(name, f32::NAN, f32::NAN, score(&truth, &cluster_of, clustered, sizes.len(), largest), &mut rows);
+        report(
+            name,
+            f32::NAN,
+            f32::NAN,
+            score(&truth, &cluster_of, clustered, sizes.len(), largest),
+            &mut rows,
+        );
     }
     let mut snapshot = Some(snapshot);
     let last_run = overlaps.len() * epsilons.len();
@@ -567,14 +731,20 @@ fn main() {
     for &overlap in &overlaps {
         for &epsilon in &epsilons {
             run += 1;
-            experiment.spectra =
-                if run == last_run { snapshot.take().unwrap() } else { snapshot.as_ref().unwrap().clone() };
+            experiment.spectra = if run == last_run {
+                snapshot.take().unwrap()
+            } else {
+                snapshot.as_ref().unwrap().clone()
+            };
             experiment.engine.epsilon = epsilon;
             experiment.engine.min_neighbor_overlap = overlap;
             let cluster_started = std::time::Instant::now();
             experiment.prepare_clustering();
             let clusters = experiment.cluster();
-            println!("clustering eps {epsilon} overlap {overlap}: {:.0}s", cluster_started.elapsed().as_secs_f64());
+            println!(
+                "clustering eps {epsilon} overlap {overlap}: {:.0}s",
+                cluster_started.elapsed().as_secs_f64()
+            );
             let mut cluster_of = vec![-1i64; n_ids];
             let (mut clustered, mut n_clusters, mut largest) = (0usize, 0usize, 0usize);
             for (c, cluster) in clusters.iter().enumerate() {
@@ -589,7 +759,13 @@ fn main() {
                 }
             }
             let name = format!("engine eps {epsilon} overlap {overlap}");
-            report(&name, epsilon, overlap, score(&truth, &cluster_of, clustered, n_clusters, largest), &mut rows);
+            report(
+                &name,
+                epsilon,
+                overlap,
+                score(&truth, &cluster_of, clustered, n_clusters, largest),
+                &mut rows,
+            );
         }
     }
 
@@ -599,9 +775,19 @@ fn main() {
     for (name, epsilon, overlap, s) in &rows {
         csv += &format!(
             "{name},{epsilon},{overlap},{},{},{},{},{},{},{},{},{},{},{},{},{}\n",
-            s.clusters, s.largest, s.clustering_rate, s.purity, s.pair_error, s.wrong_pairs, s.completeness_peptide,
-            s.completeness_charge, s.completeness_mass, s.purity_unflagged, s.pair_error_unflagged,
-            s.pair_error_second_allowed, s.flagged_clustered
+            s.clusters,
+            s.largest,
+            s.clustering_rate,
+            s.purity,
+            s.pair_error,
+            s.wrong_pairs,
+            s.completeness_peptide,
+            s.completeness_charge,
+            s.completeness_mass,
+            s.purity_unflagged,
+            s.pair_error_unflagged,
+            s.pair_error_second_allowed,
+            s.flagged_clustered
         );
     }
     std::fs::write(format!("{out_prefix}_scores.csv"), csv).expect("write scores csv");
@@ -616,7 +802,11 @@ fn main() {
             match best {
                 Some((name, _, _, s)) => println!(
                     "  {name:<34} rate {:.4}  pair error {:.5}  completeness {:.4} / {:.4} / {:.4}",
-                    s.clustering_rate, s.pair_error, s.completeness_peptide, s.completeness_charge, s.completeness_mass
+                    s.clustering_rate,
+                    s.pair_error,
+                    s.completeness_peptide,
+                    s.completeness_charge,
+                    s.completeness_mass
                 ),
                 None => println!("  overlap {overlap:<4} not reached"),
             }
