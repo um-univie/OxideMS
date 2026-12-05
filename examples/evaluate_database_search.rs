@@ -11,18 +11,18 @@
 use oxidane::molecular_formula::MolecularFormula;
 use oxidane::molecule::base::MoleculeCore;
 use oxidane::molecule::molecular_graph::MolecularGraph;
-use oxidems_lib::sirius::fingerprint::{
+use oxidems::sirius::fingerprint::{
     BinaryFingerprint, CandidateScore, DatasetManifest, FingerprintDictionary,
     FingerprintPredictor, FingerprintSearcher, MACCS_BITS, PredictedFingerprint, SampleContext,
     Split, SplitRatios, StructureCandidate, StructureDatabase, TOTAL_BITS, TreeFeatureExtractor,
     apply_platt, assign_split, spectrum_key, structure_key,
 };
-use oxidems_lib::sirius::{
+use oxidems::sirius::{
     Adduct, ChemicalRules, Formula, FragmentationTreeBuilder, SiriusClusteringWorkflow,
     TreeSolverConfig,
 };
-use oxidems_lib::spectrum::Peak;
-use oxidems_lib::workflow::MassTolerance;
+use oxidems::spectrum::Peak;
+use oxidems::workflow::MassTolerance;
 use rayon::prelude::*;
 use std::collections::HashMap;
 use std::fs::File;

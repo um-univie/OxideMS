@@ -8,10 +8,10 @@
 //! `cargo run --release --example ivf_training_bench -- [n_vectors ...]`
 
 use faer::linalg::matmul::matmul;
-use oxidems_lib::clustering::k_cluster_ivf::{
+use oxidems::clustering::k_cluster_ivf::{
     BucketIndex, IvfTraining, WINDOWED_EDGES_BLOCK_SIZE, windowed_mass_edges_with,
 };
-use oxidems_lib::workflow::MassTolerance;
+use oxidems::workflow::MassTolerance;
 use rand::rngs::StdRng;
 use rand::{RngExt, SeedableRng};
 use rayon::prelude::*;

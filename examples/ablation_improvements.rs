@@ -3,16 +3,16 @@
 //! Measures Top-1/3/5 accuracy, mean score gap, explained intensity, and timing
 //! for the GNPS eval-100 reference spectra.
 
-use oxidems_lib::io::mgf::MgfParser;
-use oxidems_lib::sirius::adduct::Adduct;
-use oxidems_lib::sirius::formula::Formula;
-use oxidems_lib::sirius::generator::FormulaGenerator;
-use oxidems_lib::sirius::rules::ChemicalRules;
-use oxidems_lib::sirius::scoring::FormulaScorer;
-use oxidems_lib::sirius::solver::{FragmentationTreeBuilder, TreeSolverConfig};
-use oxidems_lib::sirius::tree::FragmentationTree;
-use oxidems_lib::spectrum::Peak;
-use oxidems_lib::workflow::MassTolerance;
+use oxidems::io::mgf::MgfParser;
+use oxidems::sirius::adduct::Adduct;
+use oxidems::sirius::formula::Formula;
+use oxidems::sirius::generator::FormulaGenerator;
+use oxidems::sirius::rules::ChemicalRules;
+use oxidems::sirius::scoring::FormulaScorer;
+use oxidems::sirius::solver::{FragmentationTreeBuilder, TreeSolverConfig};
+use oxidems::sirius::tree::FragmentationTree;
+use oxidems::spectrum::Peak;
+use oxidems::workflow::MassTolerance;
 use std::collections::HashMap;
 use std::str::FromStr;
 use std::time::Instant;
@@ -164,7 +164,7 @@ impl AggregateMetrics {
 /// `noise_floor_override`: if Some(x), override the implicit noise floor
 fn run_evaluation(
     config_name: &str,
-    records: &[oxidems_lib::spectrum::MassSpectralRecord],
+    records: &[oxidems::spectrum::MassSpectralRecord],
     ground_truth: &HashMap<&str, (&str, &str)>,
     tolerance_ppm: f64,
     max_candidates: usize,

@@ -1,4 +1,4 @@
-use oxidems_lib::io::mgf::MgfParser;
+use oxidems::io::mgf::MgfParser;
 use std::time::Instant;
 
 fn main() {

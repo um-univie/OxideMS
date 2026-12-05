@@ -1720,7 +1720,7 @@ mod tests {
     /// irregularities (whitespace, attribute ordering, etc. synthetic test
     /// fixtures don't naturally exercise). Gated behind `--ignored` since it
     /// depends on OXIDEMS_TEST_MZML_FIXTURE pointing at a real mzML file, not
-    /// something every clone of oxidems_lib will have on disk.
+    /// something every clone of OxideMS will have on disk.
     #[test]
     #[ignore = "depends on OXIDEMS_TEST_MZML_FIXTURE; run explicitly with --ignored"]
     fn indexed_and_scanned_paths_agree_on_real_file() {

@@ -3,15 +3,15 @@
 //! Generates:
 //! 1. `data/fingerprint_dataset.json` (Structured JSON containing features, graph nodes/edges, and fingerprints).
 
-use oxidems_lib::sirius::fingerprint::{
+use oxidems::sirius::fingerprint::{
     BinaryFingerprint, FingerprintDictionary, TOTAL_BITS, TreeFeatureExtractor,
 };
-use oxidems_lib::sirius::tree::FragmentationTree;
-use oxidems_lib::sirius::{
+use oxidems::sirius::tree::FragmentationTree;
+use oxidems::sirius::{
     Adduct, ChemicalRules, Formula, FragmentationTreeBuilder, SolverKind, TreeSolverConfig,
 };
-use oxidems_lib::spectrum::Peak;
-use oxidems_lib::workflow::MassTolerance;
+use oxidems::spectrum::Peak;
+use oxidems::workflow::MassTolerance;
 use rayon::prelude::*;
 use serde::Serialize;
 use std::fs::File;
@@ -381,7 +381,7 @@ fn main() {
     // had never been trained on. Both now read the library default.
     let max_peaks: usize = arg("--max-peaks")
         .and_then(|v| v.parse().ok())
-        .unwrap_or_else(|| oxidems_lib::sirius::SiriusWorkflowConfig::default().max_peaks_per_tree);
+        .unwrap_or_else(|| oxidems::sirius::SiriusWorkflowConfig::default().max_peaks_per_tree);
     // `SolverKind::Exact` falls back to Critical-Path above `EXACT_COLOR_CAP = 14`
     // distinct peaks — i.e. on most spectra at any useful peak budget — so trees
     // exported under it were greedy while the formula pipeline's own results are
@@ -497,7 +497,7 @@ fn main() {
             };
 
             let (graph_nodes, graph_edges, graph_edge_feats) =
-                oxidems_lib::sirius::fingerprint::tree_graph(&tree, rec.charge);
+                oxidems::sirius::fingerprint::tree_graph(&tree, rec.charge);
 
             let fp_u8: Vec<u8> = fp.iter().map(|&b| if b { 1 } else { 0 }).collect();
 

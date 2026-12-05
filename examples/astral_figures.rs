@@ -8,8 +8,8 @@
 //! proteomics), reflecting the narrower chromatographic peaks of small
 //! molecules.
 
-use oxidems_lib::clustering::cluster::experiment::SpectralExperiment;
-use oxidems_lib::plotting::SpectrumPlotter;
+use oxidems::clustering::cluster::experiment::SpectralExperiment;
+use oxidems::plotting::SpectrumPlotter;
 
 const MZ_TOL: f64 = 0.01;
 const RT_TOL: f32 = 30.0;

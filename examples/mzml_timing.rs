@@ -1,4 +1,4 @@
-use oxidems_lib::io::mzml::{MzmlParser, MzmlParserConfig};
+use oxidems::io::mzml::{MzmlParser, MzmlParserConfig};
 use std::time::Instant;
 
 fn main() {

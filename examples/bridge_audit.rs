@@ -17,8 +17,8 @@
 //!
 //! `cargo run --release --example bridge_audit -- <data_dir> <labels.csv> <falcon.csv> <falcon_eps>`
 
-use oxidems_lib::clustering::cluster::experiment::SpectralExperiment;
-use oxidems_lib::spectrum::MSNSpectrum;
+use oxidems::clustering::cluster::experiment::SpectralExperiment;
+use oxidems::spectrum::MSNSpectrum;
 use rayon::prelude::*;
 use std::collections::{HashMap, VecDeque};
 use std::io::{BufRead, BufReader};
@@ -190,8 +190,8 @@ fn main() {
     let n_ids = experiment.metadata.len();
     let dim = experiment.engine.hash_size();
     let fragment_tolerance = match experiment.engine.hasher.tolerance {
-        oxidems_lib::workflow::MassTolerance::Da(t) => t,
-        oxidems_lib::workflow::MassTolerance::Ppm(_) => 0.05,
+        oxidems::workflow::MassTolerance::Da(t) => t,
+        oxidems::workflow::MassTolerance::Ppm(_) => 0.05,
     };
     let precursor_tolerance = experiment.engine.mz_tolerance;
 

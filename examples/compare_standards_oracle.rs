@@ -1,6 +1,6 @@
-use oxidems_lib::sirius::*;
-use oxidems_lib::spectrum::Peak;
-use oxidems_lib::workflow::MassTolerance;
+use oxidems::sirius::*;
+use oxidems::spectrum::Peak;
+use oxidems::workflow::MassTolerance;
 use std::fs::File;
 use std::io::{BufRead, BufReader};
 use std::str::FromStr;

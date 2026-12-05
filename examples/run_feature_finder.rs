@@ -1,4 +1,4 @@
-use oxidems_lib::feature_extraction::*;
+use oxidems::feature_extraction::*;
 use std::env;
 use std::time::Instant;
 

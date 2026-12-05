@@ -6,9 +6,9 @@
 //! chlorine M+2 peak is inside the window for "second 13C" on every spectrum, and
 //! the intensity guard (<= 1.5x the mono peak) does not save it either: 37Cl comes
 //! in at ~32%.
-use oxidems_lib::io::mgf::MgfParser;
-use oxidems_lib::sirius::{SiriusClusteringWorkflow, SiriusWorkflowConfig};
-use oxidems_lib::spectrum::Peak;
+use oxidems::io::mgf::MgfParser;
+use oxidems::sirius::{SiriusClusteringWorkflow, SiriusWorkflowConfig};
+use oxidems::spectrum::Peak;
 
 const D_CL: f64 = 1.99705;
 

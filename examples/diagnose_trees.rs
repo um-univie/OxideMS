@@ -9,10 +9,10 @@
 //!
 //! Usage: `diagnose_trees <spectra.mgf> [--max-peaks N] [--ppm P]`
 
-use oxidems_lib::sirius::fingerprint::morgan_identifiers;
-use oxidems_lib::sirius::{Adduct, Formula, FragmentationTreeBuilder, TreeSolverConfig};
-use oxidems_lib::spectrum::Peak;
-use oxidems_lib::workflow::MassTolerance;
+use oxidems::sirius::fingerprint::morgan_identifiers;
+use oxidems::sirius::{Adduct, Formula, FragmentationTreeBuilder, TreeSolverConfig};
+use oxidems::spectrum::Peak;
+use oxidems::workflow::MassTolerance;
 
 /// Electron rest mass in daltons; the difference between a radical cation and its
 /// neutral formula.
@@ -136,7 +136,7 @@ struct TreeStat {
 }
 
 fn rdbe(f: &Formula) -> f64 {
-    use oxidems_lib::sirius::element::Element;
+    use oxidems::sirius::element::Element;
     let c = f.get(Element::C) as f64;
     let h = f.get(Element::H) as f64;
     let n = f.get(Element::N) as f64;

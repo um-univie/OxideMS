@@ -1,5 +1,5 @@
 use itertools::Itertools;
-use oxidems_lib::clustering::cluster::experiment::SpectralExperiment;
+use oxidems::clustering::cluster::experiment::SpectralExperiment;
 
 fn main() {
     let start_time = std::time::Instant::now();

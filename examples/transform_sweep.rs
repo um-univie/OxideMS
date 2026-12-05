@@ -15,8 +15,8 @@
 //!
 //! Usage: transform_sweep <dataset_dir> <preset> <none|sqrt|log> <epsilon> <out.csv>
 
-use oxidems_lib::clustering::cluster::experiment::SpectralExperiment;
-use oxidems_lib::workflow::{
+use oxidems::clustering::cluster::experiment::SpectralExperiment;
+use oxidems::workflow::{
     BinaryIntensity, LogTransformIntensity, RankTransformIntensity, SquareRootTransformIntensity,
 };
 use std::io::{BufWriter, Write};

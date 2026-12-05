@@ -7,15 +7,13 @@
 //! 4. Loss Function Ablation (Standard BCE vs Focal Loss vs Pos-Weighted BCE).
 //! 5. Database Retrieval Scoring (Uniform ModPlatt vs Reliability-Weighted ModPlatt).
 
-use oxidems_lib::sirius::fingerprint::{
+use oxidems::sirius::fingerprint::{
     BinaryFingerprint, FingerprintDictionary, FingerprintPredictor, FingerprintSearcher,
     PredictedFingerprint, StructureCandidate, TOTAL_BITS, TOTAL_FEATURES, TreeFeatureExtractor,
 };
-use oxidems_lib::sirius::{
-    Adduct, ChemicalRules, Formula, FragmentationTreeBuilder, TreeSolverConfig,
-};
-use oxidems_lib::spectrum::Peak;
-use oxidems_lib::workflow::MassTolerance;
+use oxidems::sirius::{Adduct, ChemicalRules, Formula, FragmentationTreeBuilder, TreeSolverConfig};
+use oxidems::spectrum::Peak;
+use oxidems::workflow::MassTolerance;
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::io::{BufRead, BufReader};
@@ -131,7 +129,7 @@ fn hash_formula_raw(formula: &Formula, seed: u32, n_buckets: usize) -> usize {
     (hash as usize) % n_buckets
 }
 
-fn run_experiment_1_collision_analysis(trees: &[oxidems_lib::sirius::tree::FragmentationTree]) {
+fn run_experiment_1_collision_analysis(trees: &[oxidems::sirius::tree::FragmentationTree]) {
     println!("\n=========================================================================");
     println!("  EXPERIMENT 1: Feature Hashing Collision Analysis across MoNA Trees      ");
     println!("=========================================================================");
@@ -220,7 +218,7 @@ fn run_experiment_1_collision_analysis(trees: &[oxidems_lib::sirius::tree::Fragm
     }
 }
 
-fn run_experiment_2_intensity_scaling(trees: &[oxidems_lib::sirius::tree::FragmentationTree]) {
+fn run_experiment_2_intensity_scaling(trees: &[oxidems::sirius::tree::FragmentationTree]) {
     println!("\n=========================================================================");
     println!("  EXPERIMENT 2: Intensity Scaling Analysis (Linear vs Sqrt vs Log)       ");
     println!("=========================================================================");
@@ -282,7 +280,7 @@ fn run_experiment_2_intensity_scaling(trees: &[oxidems_lib::sirius::tree::Fragme
 fn run_experiment_3_reliability_weighting_database_search(
     predictor: &FingerprintPredictor,
     samples: &[MspSample],
-    trees: &[oxidems_lib::sirius::tree::FragmentationTree],
+    trees: &[oxidems::sirius::tree::FragmentationTree],
 ) {
     println!("\n=========================================================================");
     println!("  EXPERIMENT 3: Database Retrieval: Uniform vs Reliability-Weighted ModPlatt ");

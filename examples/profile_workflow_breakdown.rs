@@ -1,6 +1,6 @@
-use oxidems_lib::clustering::cluster::experiment::SpectralExperiment;
-use oxidems_lib::sirius::*;
-use oxidems_lib::workflow::MassTolerance;
+use oxidems::clustering::cluster::experiment::SpectralExperiment;
+use oxidems::sirius::*;
+use oxidems::workflow::MassTolerance;
 use std::time::Instant;
 
 fn main() {

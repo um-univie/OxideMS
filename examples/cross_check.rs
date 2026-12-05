@@ -1,4 +1,4 @@
-use oxidems_lib::io::mzml::{MzmlParser, MzmlParserConfig};
+use oxidems::io::mzml::{MzmlParser, MzmlParserConfig};
 
 fn main() {
     let path = std::env::args().nth(1).unwrap();

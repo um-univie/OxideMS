@@ -1,7 +1,7 @@
 //! Same-tolerance, same-results comparison of exhaustive and indexed linking.
-use oxidems_lib::feature_extraction::raw_data::Ms2PrecursorInfo;
-use oxidems_lib::feature_extraction::{Feature, FeatureTable};
-use oxidems_lib::workflow::MassTolerance;
+use oxidems::feature_extraction::raw_data::Ms2PrecursorInfo;
+use oxidems::feature_extraction::{Feature, FeatureTable};
+use oxidems::workflow::MassTolerance;
 use std::time::Instant;
 
 fn main() {

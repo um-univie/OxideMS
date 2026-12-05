@@ -7,13 +7,13 @@
 //! Evaluated systematically across GNPS diverse standards (gnps_eval_100.mgf)
 //! and Orbitrap metabolomics (test2.mgf).
 
-use oxidems_lib::io::mgf::MgfParser;
-use oxidems_lib::sirius::adduct::Adduct;
-use oxidems_lib::sirius::fingerprint::{FingerprintPredictor, StructureDatabase};
-use oxidems_lib::sirius::workflow::{
+use oxidems::io::mgf::MgfParser;
+use oxidems::sirius::adduct::Adduct;
+use oxidems::sirius::fingerprint::{FingerprintPredictor, StructureDatabase};
+use oxidems::sirius::workflow::{
     AdductSearchStrategy, SiriusClusteringWorkflow, SiriusWorkflowConfig, WorkflowPreset,
 };
-use oxidems_lib::workflow::MassTolerance;
+use oxidems::workflow::MassTolerance;
 use rayon::prelude::*;
 use std::path::Path;
 use std::time::Instant;
@@ -33,7 +33,7 @@ fn run_evaluation(
     name: &'static str,
     pos_wf: &SiriusClusteringWorkflow,
     neg_wf: &SiriusClusteringWorkflow,
-    records: &[oxidems_lib::spectrum::MassSpectralRecord],
+    records: &[oxidems::spectrum::MassSpectralRecord],
 ) -> MatrixStats {
     let t_start = Instant::now();
 

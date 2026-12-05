@@ -8,11 +8,11 @@
 //!
 //! Usage: peak_budget_audit [--limit N] [--max-peaks M] [--ppm P]
 
-use oxidems_lib::sirius::{
+use oxidems::sirius::{
     Adduct, Formula, FragmentationTreeBuilder, SpectrumAnnotator, TreeSolverConfig,
 };
-use oxidems_lib::spectrum::Peak;
-use oxidems_lib::workflow::MassTolerance;
+use oxidems::spectrum::Peak;
+use oxidems::workflow::MassTolerance;
 use std::fs::File;
 use std::io::{BufRead, BufReader};
 use std::str::FromStr;

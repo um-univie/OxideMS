@@ -6,14 +6,14 @@
 //! 2. 2,214-bit CSI:FingerID Molecular Fingerprint Prediction
 //! 3. CANOPUS Hierarchical ClassyFire Chemical Taxonomy Classification (Kingdom -> Superclass -> Class -> Subclass)
 
-use oxidems_lib::io::mgf::MgfParser;
-use oxidems_lib::sirius::Adduct;
-use oxidems_lib::sirius::canopus::CanopusClassifier;
-use oxidems_lib::sirius::fingerprint::FingerprintPredictor;
-use oxidems_lib::sirius::workflow::{
+use oxidems::io::mgf::MgfParser;
+use oxidems::sirius::Adduct;
+use oxidems::sirius::canopus::CanopusClassifier;
+use oxidems::sirius::fingerprint::FingerprintPredictor;
+use oxidems::sirius::workflow::{
     AdductSearchStrategy, SiriusClusteringWorkflow, SiriusWorkflowConfig, WorkflowPreset,
 };
-use oxidems_lib::workflow::MassTolerance;
+use oxidems::workflow::MassTolerance;
 use std::time::Instant;
 
 fn main() {

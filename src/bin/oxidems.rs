@@ -8,9 +8,9 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
-use oxidems_lib::io::mgf::MgfWriter;
-use oxidems_lib::io::{SPECTRAL_FILE_EXTENSIONS, is_spectral_file, read_spectra};
-use oxidems_lib::spectrum::MassSpectralRecord;
+use oxidems::io::mgf::MgfWriter;
+use oxidems::io::{SPECTRAL_FILE_EXTENSIONS, is_spectral_file, read_spectra};
+use oxidems::spectrum::MassSpectralRecord;
 
 #[derive(Parser)]
 #[command(
@@ -310,11 +310,11 @@ fn convert(input: &Path, output: &Path, ms_level: u8) -> io::Result<()> {
 #[cfg(feature = "sirius")]
 mod annotation {
     use super::*;
-    use oxidems_lib::sirius::{
+    use oxidems::sirius::{
         Adduct, ChemicalRules, Formula, FormulaGenerator, FragmentationTreeBuilder,
         SiriusClusteringWorkflow, SiriusWorkflowConfig, SolverKind, TreeSolverConfig,
     };
-    use oxidems_lib::workflow::MassTolerance;
+    use oxidems::workflow::MassTolerance;
     use rayon::prelude::*;
 
     fn parse_adduct(text: &str) -> io::Result<Adduct> {

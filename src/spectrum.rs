@@ -644,7 +644,7 @@ impl MassSpectralRecord {
     ///
     /// # Examples
     /// ```
-    /// use oxidems_lib::{MassSpectralRecord, BinnedSpectrumConfig};
+    /// use oxidems::{MassSpectralRecord, BinnedSpectrumConfig};
     ///
     /// let peaks = vec![(100.0, 1000.0), (200.0, 500.0)];
     /// let spectrum = MassSpectralRecord::from_tuples(&peaks);
@@ -864,7 +864,7 @@ impl BinnedSpectrum {
     ///
     /// # Examples
     /// ```
-    /// use oxidems_lib::{MassSpectralRecord, BinnedSpectrumConfig};
+    /// use oxidems::{MassSpectralRecord, BinnedSpectrumConfig};
     ///
     /// let peaks1 = vec![(100.0, 1000.0), (200.0, 500.0)];
     /// let peaks2 = vec![(100.0, 1000.0), (200.0, 500.0)];
@@ -970,7 +970,7 @@ impl SpectrumComparison {
     ///
     /// # Examples
     /// ```
-    /// use oxidems_lib::{MassSpectralRecord, SpectrumComparison, BinnedSpectrumConfig};
+    /// use oxidems::{MassSpectralRecord, SpectrumComparison, BinnedSpectrumConfig};
     ///
     /// let peaks1 = vec![(100.0, 1000.0), (200.0, 500.0)];
     /// let peaks2 = vec![(100.1, 950.0), (200.1, 480.0)];

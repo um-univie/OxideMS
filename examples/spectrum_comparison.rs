@@ -1,9 +1,9 @@
-use oxidems_lib::clustering::cluster::SpectralExperiment;
-use oxidems_lib::io::mgf::MgfParser;
-use oxidems_lib::workflow::{FilterIntensityRelative, MinMZRangeFilter, WorkFlowManager};
-use oxidems_lib::{BinnedSpectrumConfig, MassSpectralRecord, SpectrumComparison};
+use oxidems::clustering::cluster::SpectralExperiment;
+use oxidems::io::mgf::MgfParser;
+use oxidems::workflow::{FilterIntensityRelative, MinMZRangeFilter, WorkFlowManager};
+use oxidems::{BinnedSpectrumConfig, MassSpectralRecord, SpectrumComparison};
 
-use oxidems_lib::plotting::SpectrumPlotter;
+use oxidems::plotting::SpectrumPlotter;
 
 fn main() {
     let mut peaks1: Vec<(f32, f32)> = vec![

@@ -1,6 +1,6 @@
-use oxidems_lib::io::mgf::MgfParser;
-use oxidems_lib::plotting::SpectrumAnalyzer;
-use oxidems_lib::spectrum::MSNSpectrum;
+use oxidems::io::mgf::MgfParser;
+use oxidems::plotting::SpectrumAnalyzer;
+use oxidems::spectrum::MSNSpectrum;
 use std::path::Path;
 use std::{env, fs};
 

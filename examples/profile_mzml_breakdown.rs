@@ -2,7 +2,7 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use memchr::memmem;
 use memmap2::Mmap;
-use oxidems_lib::io::mzml::{MzmlParser, MzmlParserConfig};
+use oxidems::io::mzml::{MzmlParser, MzmlParserConfig};
 use std::fs::File;
 use std::time::Instant;
 

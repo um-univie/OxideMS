@@ -22,8 +22,8 @@
 //!
 //! `cargo run --release --example cluster_error_audit -- <data_dir> <labels.csv> <falcon.csv> <falcon_eps>`
 
-use oxidems_lib::clustering::cluster::experiment::SpectralExperiment;
-use oxidems_lib::clustering::similarities::branching_cosine_sim;
+use oxidems::clustering::cluster::experiment::SpectralExperiment;
+use oxidems::clustering::similarities::branching_cosine_sim;
 use rand::SeedableRng;
 use rand::rngs::StdRng;
 use rand::seq::SliceRandom;

@@ -1,5 +1,5 @@
-use oxidems_lib::clustering::cluster::experiment::SpectralExperiment;
-use oxidems_lib::set_global_thread_limit;
+use oxidems::clustering::cluster::experiment::SpectralExperiment;
+use oxidems::set_global_thread_limit;
 
 fn main() {
     let path = "tests/Astral";
