@@ -6,12 +6,12 @@
 use crate::clustering::cluster::engine::SpectrumMetadata;
 use crate::spectrum::{MSNSpectrum, MassSpectralRecord, Peak};
 use crate::workflow::WorkFlowManager;
-use rkyv::{Archive, Deserialize, Serialize};
 use compact_str::CompactString;
 use fast_float::parse;
 use memchr::memmem;
 use memmap2::Mmap;
 use rayon::prelude::*;
+use rkyv::{Archive, Deserialize, Serialize};
 use std::fmt::Write as FmtWrite;
 use std::path::Path;
 use std::sync::Mutex;
@@ -41,7 +41,11 @@ pub(crate) fn recover_charge(peaks: &[Peak], precursor_mz: Option<f64>, is_negat
     } else {
         return 0;
     };
-    if is_negative { -detected_charge } else { detected_charge }
+    if is_negative {
+        -detected_charge
+    } else {
+        detected_charge
+    }
 }
 
 /// Parses an MGF `CHARGE` value into `(charge, has_explicit_sign)`.
@@ -54,7 +58,8 @@ pub(crate) fn parse_mgf_charge(val: &str) -> (i8, bool) {
         .split(|c: char| c == ',' || c.is_whitespace())
         .find(|t| !t.is_empty())
         .unwrap_or("");
-    let (body, sign) = if let Some(b) = first.strip_suffix('+').or_else(|| first.strip_prefix('+')) {
+    let (body, sign) = if let Some(b) = first.strip_suffix('+').or_else(|| first.strip_prefix('+'))
+    {
         (b, Some(1i8))
     } else if let Some(b) = first.strip_suffix('-').or_else(|| first.strip_prefix('-')) {
         (b, Some(-1i8))
@@ -227,7 +232,11 @@ impl MgfParser {
     /// Takes `parse_metadata` explicitly (rather than reading `self.config`) so
     /// this can be called from contexts that already hold a disjoint mutable
     /// borrow of another `MgfParser` field (see `parse_file_low_mem`'s shard pool).
-    pub(crate) fn parse_block_slice(raw_block: &[u8], index: u64, parse_metadata: bool) -> Option<MassSpectralRecord> {
+    pub(crate) fn parse_block_slice(
+        raw_block: &[u8],
+        index: u64,
+        parse_metadata: bool,
+    ) -> Option<MassSpectralRecord> {
         let mut peaks = Vec::with_capacity(100);
         let mut metadata = Vec::with_capacity(10);
         let mut charge: i8 = 0;
@@ -259,13 +268,19 @@ impl MgfParser {
                 // metadata is not kept.
                 if key.eq_ignore_ascii_case(b"PEPMASS") {
                     let val_str = unsafe { std::str::from_utf8_unchecked(val) };
-                    precursor_mz = val_str.split_whitespace().next().and_then(|v| v.parse::<f64>().ok());
+                    precursor_mz = val_str
+                        .split_whitespace()
+                        .next()
+                        .and_then(|v| v.parse::<f64>().ok());
                 } else if key.eq_ignore_ascii_case(b"IONMODE")
                     || key.eq_ignore_ascii_case(b"ION_MODE")
                     || key.eq_ignore_ascii_case(b"POLARITY")
                 {
                     let v = unsafe { std::str::from_utf8_unchecked(val) }.trim();
-                    if v.eq_ignore_ascii_case("negative") || v.eq_ignore_ascii_case("neg") || v == "-" {
+                    if v.eq_ignore_ascii_case("negative")
+                        || v.eq_ignore_ascii_case("neg")
+                        || v == "-"
+                    {
                         is_negative = true;
                     }
                 }
@@ -644,7 +659,8 @@ impl MgfParser {
                     let end_idx = starts.get(i + 1).copied().unwrap_or(mmap.len());
                     let raw_block = &mmap[start_idx..end_idx];
                     let record_id = base_id + i as u64;
-                    let Some(mut record) = Self::parse_block_slice(raw_block, record_id, parse_metadata)
+                    let Some(mut record) =
+                        Self::parse_block_slice(raw_block, record_id, parse_metadata)
                     else {
                         continue;
                     };
@@ -774,7 +790,11 @@ impl MgfParser {
     /// which parallel chunk parsed it, two threads can target the same shard
     /// concurrently, so each slot is individually `Mutex`-guarded rather than
     /// exclusively owned per task.
-    fn open_shard_pool(spill_dir: &Path, min_da: f64, max_da: f64) -> io::Result<Vec<Mutex<ShardSlot>>> {
+    fn open_shard_pool(
+        spill_dir: &Path,
+        min_da: f64,
+        max_da: f64,
+    ) -> io::Result<Vec<Mutex<ShardSlot>>> {
         let num_shards = num_mass_buckets(min_da, max_da);
         (0..num_shards)
             .map(|shard_idx| -> io::Result<Mutex<ShardSlot>> {
@@ -1003,9 +1023,11 @@ mod mgf_parser_tests {
 
     #[test]
     fn zero_or_missing_charge_stays_unknown_without_isotope_evidence() {
-        let neg_zero = "BEGIN IONS\nPEPMASS=300.0\nIONMODE=Negative\nCHARGE=0\n100.0 10.0\nEND IONS\n";
+        let neg_zero =
+            "BEGIN IONS\nPEPMASS=300.0\nIONMODE=Negative\nCHARGE=0\n100.0 10.0\nEND IONS\n";
         let neg_missing = "BEGIN IONS\nPEPMASS=300.0\nIONMODE=negative\n100.0 10.0\nEND IONS\n";
-        let pos_zero = "BEGIN IONS\nPEPMASS=300.0\nIONMODE=Positive\nCHARGE=0\n100.0 10.0\nEND IONS\n";
+        let pos_zero =
+            "BEGIN IONS\nPEPMASS=300.0\nIONMODE=Positive\nCHARGE=0\n100.0 10.0\nEND IONS\n";
         let neg_z2 = "BEGIN IONS\nPEPMASS=500.0\nIONMODE=negative\nCHARGE=0\n100.0 10.0\n500.5017 25.0\nEND IONS\n";
         for parse_metadata in [true, false] {
             assert_eq!(block_charge(neg_zero, parse_metadata), 0);
@@ -1017,8 +1039,10 @@ mod mgf_parser_tests {
 
     #[test]
     fn unsigned_charge_takes_sign_from_ionmode_but_explicit_sign_wins() {
-        let unsigned = "BEGIN IONS\nPEPMASS=300.0\nCHARGE=1.0\nIONMODE=negative\n100.0 10.0\nEND IONS\n";
-        let explicit = "BEGIN IONS\nPEPMASS=300.0\nCHARGE=1+\nIONMODE=negative\n100.0 10.0\nEND IONS\n";
+        let unsigned =
+            "BEGIN IONS\nPEPMASS=300.0\nCHARGE=1.0\nIONMODE=negative\n100.0 10.0\nEND IONS\n";
+        let explicit =
+            "BEGIN IONS\nPEPMASS=300.0\nCHARGE=1+\nIONMODE=negative\n100.0 10.0\nEND IONS\n";
         assert_eq!(block_charge(unsigned, true), -1);
         assert_eq!(block_charge(explicit, true), 1);
     }
@@ -1034,7 +1058,11 @@ mod mgf_parser_tests {
     fn recovered_charge_is_written_to_metadata_once() {
         let block = "BEGIN IONS\nPEPMASS=500.0\nIONMODE=negative\nCHARGE=0\n100.0 10.0\n500.5017 25.0\nEND IONS\n";
         let rec = MgfParser::parse_block_slice(block.as_bytes(), 0, true).unwrap();
-        let charges: Vec<_> = rec.metadata().iter().filter(|(k, _)| k == "CHARGE").collect();
+        let charges: Vec<_> = rec
+            .metadata()
+            .iter()
+            .filter(|(k, _)| k == "CHARGE")
+            .collect();
         assert_eq!(charges.len(), 1);
         assert_eq!(charges[0].1, "-2");
     }

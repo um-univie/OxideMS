@@ -6,7 +6,9 @@ use oxidems_lib::sirius::adduct::Adduct;
 use oxidems_lib::sirius::fingerprint::{FingerprintPredictor, StructureDatabase};
 use oxidems_lib::sirius::formula::Formula;
 use oxidems_lib::sirius::scoring::calculate_isotope_distribution;
-use oxidems_lib::sirius::workflow::{AdductSearchStrategy, SiriusClusteringWorkflow, SiriusWorkflowConfig, WorkflowPreset};
+use oxidems_lib::sirius::workflow::{
+    AdductSearchStrategy, SiriusClusteringWorkflow, SiriusWorkflowConfig, WorkflowPreset,
+};
 use oxidems_lib::spectrum::Peak;
 use oxidems_lib::workflow::MassTolerance;
 use std::collections::HashMap;
@@ -33,7 +35,10 @@ fn main() {
         let pc_db = StructureDatabase::load_from_file(pubchem_oxdb_path).unwrap();
         let added_structs = pc_db.total_structures;
         for (f, mut entries) in pc_db.entries_by_formula {
-            db.entries_by_formula.entry(f).or_default().append(&mut entries);
+            db.entries_by_formula
+                .entry(f)
+                .or_default()
+                .append(&mut entries);
         }
         db.total_structures += added_structs;
     }
@@ -107,14 +112,27 @@ fn main() {
 
     // 4. Load Records
     let mut parser = MgfParser::default();
-    let records = parser.parse_file("test_files/gnps_eval_100.mgf").expect("Failed to parse GNPS MGF");
+    let records = parser
+        .parse_file("test_files/gnps_eval_100.mgf")
+        .expect("Failed to parse GNPS MGF");
 
-    println!("---------------------------------------------------------------------------------------------------------------------------------------------------");
+    println!(
+        "---------------------------------------------------------------------------------------------------------------------------------------------------"
+    );
     println!(
         "{:<3} | {:<25} | {:<12} | {:<14} | {:<14} | {:<6} | {:<6} | {:<22}",
-        "#", "Compound Name", "True Formula", "MS2-Only Pred", "MS1+MS2 Pred", "Resc?", "Tanim", "Top DB Match"
+        "#",
+        "Compound Name",
+        "True Formula",
+        "MS2-Only Pred",
+        "MS1+MS2 Pred",
+        "Resc?",
+        "Tanim",
+        "Top DB Match"
     );
-    println!("---------------------------------------------------------------------------------------------------------------------------------------------------");
+    println!(
+        "---------------------------------------------------------------------------------------------------------------------------------------------------"
+    );
 
     let mut total_with_truth = 0;
     let mut ms2_correct = 0;
@@ -123,7 +141,14 @@ fn main() {
 
     for (idx, record) in records.iter().enumerate() {
         let name_meta = record.get_metadata("NAME").unwrap_or("Unknown");
-        let base_name = name_meta.split(" M+").next().unwrap_or(name_meta).split(" M-").next().unwrap_or(name_meta).trim();
+        let base_name = name_meta
+            .split(" M+")
+            .next()
+            .unwrap_or(name_meta)
+            .split(" M-")
+            .next()
+            .unwrap_or(name_meta)
+            .trim();
 
         let (true_formula_str, _expected_mode) = match ground_truth.get(base_name) {
             Some(&(f, m)) => (f, m),
@@ -134,7 +159,11 @@ fn main() {
         let true_formula = Formula::from_str(true_formula_str).expect("Valid true formula");
         let ionmode = record.get_metadata("IONMODE").unwrap_or("Positive");
         let is_neg = ionmode.eq_ignore_ascii_case("Negative");
-        let adduct = if is_neg { Adduct::deprotonated() } else { Adduct::protonated() };
+        let adduct = if is_neg {
+            Adduct::deprotonated()
+        } else {
+            Adduct::protonated()
+        };
 
         let pepmass: f64 = adduct.neutral_mass_to_ion_mz(true_formula.exact_mass());
         let wf = if is_neg { &neg_wf } else { &pos_wf };
@@ -208,12 +237,38 @@ fn main() {
         );
     }
 
-    println!("---------------------------------------------------------------------------------------------------------------------------------------------------");
-    println!("                                                MS1 Isotope Pattern Impact Summary                                                 ");
-    println!("---------------------------------------------------------------------------------------------------------------------------------------------------");
-    println!("  Total Standard Compounds Evaluated:       {}", total_with_truth);
-    println!("  MS2-Only Formula Accuracy:                {}/{} ({:.1}%)", ms2_correct, total_with_truth, (ms2_correct as f64 / total_with_truth.max(1) as f64) * 100.0);
-    println!("  MS1 + MS2 Formula Accuracy:               {}/{} ({:.1}%)", ms1_rescued_correct, total_with_truth, (ms1_rescued_correct as f64 / total_with_truth.max(1) as f64) * 100.0);
-    println!("  Structures Matched in 634k DB with MS1:   {}/{} ({:.1}%)", db_matched_with_ms1, total_with_truth, (db_matched_with_ms1 as f64 / total_with_truth.max(1) as f64) * 100.0);
-    println!("===================================================================================================================================");
+    println!(
+        "---------------------------------------------------------------------------------------------------------------------------------------------------"
+    );
+    println!(
+        "                                                MS1 Isotope Pattern Impact Summary                                                 "
+    );
+    println!(
+        "---------------------------------------------------------------------------------------------------------------------------------------------------"
+    );
+    println!(
+        "  Total Standard Compounds Evaluated:       {}",
+        total_with_truth
+    );
+    println!(
+        "  MS2-Only Formula Accuracy:                {}/{} ({:.1}%)",
+        ms2_correct,
+        total_with_truth,
+        (ms2_correct as f64 / total_with_truth.max(1) as f64) * 100.0
+    );
+    println!(
+        "  MS1 + MS2 Formula Accuracy:               {}/{} ({:.1}%)",
+        ms1_rescued_correct,
+        total_with_truth,
+        (ms1_rescued_correct as f64 / total_with_truth.max(1) as f64) * 100.0
+    );
+    println!(
+        "  Structures Matched in 634k DB with MS1:   {}/{} ({:.1}%)",
+        db_matched_with_ms1,
+        total_with_truth,
+        (db_matched_with_ms1 as f64 / total_with_truth.max(1) as f64) * 100.0
+    );
+    println!(
+        "==================================================================================================================================="
+    );
 }

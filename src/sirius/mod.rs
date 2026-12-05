@@ -18,7 +18,7 @@ pub mod workflow;
 pub use adduct::{Adduct, IonMode};
 pub use annotation::{AnnotatedPeak, SpectrumAnnotator};
 pub use canopus::{CanopusClassifier, ClassyFireHit, CompoundClassification, TaxonomyLevel};
-pub use element::{Element, ElementIsotopes, ALL_ELEMENTS, NUM_ELEMENTS, get_element_isotopes};
+pub use element::{ALL_ELEMENTS, Element, ElementIsotopes, NUM_ELEMENTS, get_element_isotopes};
 pub use fingerprint::{
     BinaryFingerprint, DatabaseScope, DatabaseStructure, FingerprintDictionary,
     FingerprintPredictor, FingerprintSearcher, PredictedFingerprint, SampleContext,
@@ -33,7 +33,7 @@ pub use scoring::{
 pub use solver::{FragmentationTreeBuilder, SolverKind, TreeSolverConfig};
 pub use tree::{FragmentationTree, TreeEdge, TreeNode};
 pub use workflow::{
-    AdductSearchStrategy, AnnotationProfile, AnnotatedFormulaCandidate, CandidateStructureMatch,
+    AdductSearchStrategy, AnnotatedFormulaCandidate, AnnotationProfile, CandidateStructureMatch,
     SiriusClusterAnnotation, SiriusClusteringWorkflow, SiriusWorkflowConfig, SiriusWorkflowResult,
     UnknownChargePolicy, WorkflowPreset,
 };

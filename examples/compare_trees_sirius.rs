@@ -18,9 +18,11 @@
 //!   compare_trees_sirius <spectra.mgf> [--limit N] [--ppm P] [--max-peaks M] [--out DIR]
 
 use oxidems_lib::io::mgf::MgfParser;
-use oxidems_lib::sirius::{Adduct, Formula, FragmentationTreeBuilder, SolverKind, TreeSolverConfig};
-use oxidems_lib::sirius::solver::ScoringModel;
 use oxidems_lib::sirius::rules::LossGate;
+use oxidems_lib::sirius::solver::ScoringModel;
+use oxidems_lib::sirius::{
+    Adduct, Formula, FragmentationTreeBuilder, SolverKind, TreeSolverConfig,
+};
 use oxidems_lib::spectrum::Peak;
 use oxidems_lib::workflow::MassTolerance;
 use std::fmt::Write as _;
@@ -45,7 +47,11 @@ struct Record {
 }
 
 fn clean_peaks(raw: &[Peak], precursor_mz: f64, max_peaks: usize) -> Vec<Peak> {
-    let max_int = raw.iter().map(|p| p.intensity).fold(0.0f32, f32::max).max(1e-9);
+    let max_int = raw
+        .iter()
+        .map(|p| p.intensity)
+        .fold(0.0f32, f32::max)
+        .max(1e-9);
     let mut peaks: Vec<Peak> = raw
         .iter()
         .filter(|p| p.intensity / max_int >= 0.005)
@@ -138,7 +144,10 @@ fn main() {
                 };
                 i += 2;
             }
-            "--tree-size" => { tree_size = args[i + 1].parse().unwrap(); i += 2; }
+            "--tree-size" => {
+                tree_size = args[i + 1].parse().unwrap();
+                i += 2;
+            }
             "--out" => {
                 out_dir = args[i + 1].clone();
                 i += 2;
@@ -162,14 +171,26 @@ fn main() {
         let true_formula = rec
             .get_metadata("TRUEFORMULA")
             .and_then(|s| Formula::from_str(s.trim()).ok())
-            .or_else(|| rec.get_metadata("FORMULA").and_then(|s| Formula::from_str(s.trim()).ok()))
-            .or_else(|| rec.get_metadata("INCHI").and_then(extract_formula_from_inchi));
-        let Some(true_formula) = true_formula else { continue };
+            .or_else(|| {
+                rec.get_metadata("FORMULA")
+                    .and_then(|s| Formula::from_str(s.trim()).ok())
+            })
+            .or_else(|| {
+                rec.get_metadata("INCHI")
+                    .and_then(extract_formula_from_inchi)
+            });
+        let Some(true_formula) = true_formula else {
+            continue;
+        };
 
         // Only the two bread-and-butter adducts; anything else is a separate study.
         let ionmode = rec.get_metadata("IONMODE").unwrap_or("Positive");
         let positive = !ionmode.eq_ignore_ascii_case("negative");
-        let adduct = if positive { Adduct::protonated() } else { Adduct::deprotonated() };
+        let adduct = if positive {
+            Adduct::protonated()
+        } else {
+            Adduct::deprotonated()
+        };
 
         let Some(pepmass) = rec
             .get_metadata("PEPMASS")
@@ -226,7 +247,11 @@ fn main() {
     let mut manifest = String::from("[\n");
 
     for rec in &kept {
-        let adduct = if rec.positive { Adduct::protonated() } else { Adduct::deprotonated() };
+        let adduct = if rec.positive {
+            Adduct::protonated()
+        } else {
+            Adduct::deprotonated()
+        };
         let builder = FragmentationTreeBuilder::new(TreeSolverConfig {
             tolerance,
             adduct: adduct.clone(),
@@ -251,7 +276,12 @@ fn main() {
         writeln!(ms, ">compound {}", rec.idx).unwrap();
         writeln!(ms, ">parentmass {:.6}", rec.precursor_mz).unwrap();
         writeln!(ms, ">formula {}", rec.true_formula).unwrap();
-        writeln!(ms, ">ionization {}", if rec.positive { "[M+H]+" } else { "[M-H]-" }).unwrap();
+        writeln!(
+            ms,
+            ">ionization {}",
+            if rec.positive { "[M+H]+" } else { "[M-H]-" }
+        )
+        .unwrap();
         writeln!(ms, "\n>ms2").unwrap();
         for p in &rec.peaks {
             writeln!(ms, "{:.6} {:.4}", p.mz, p.intensity).unwrap();
@@ -265,7 +295,12 @@ fn main() {
         write!(j, "\"name\":\"{}\",", json_escape(&rec.name)).unwrap();
         write!(j, "\"true_formula\":\"{}\",", rec.true_formula).unwrap();
         write!(j, "\"precursor_mz\":{},", rec.precursor_mz).unwrap();
-        write!(j, "\"adduct\":\"{}\",", if rec.positive { "[M+H]+" } else { "[M-H]-" }).unwrap();
+        write!(
+            j,
+            "\"adduct\":\"{}\",",
+            if rec.positive { "[M+H]+" } else { "[M-H]-" }
+        )
+        .unwrap();
         write!(j, "\"ppm\":{ppm},").unwrap();
         write!(j, "\"explained_intensity\":{},", tree.explained_intensity).unwrap();
         write!(j, "\"explained_peaks\":{},", tree.explained_peaks).unwrap();

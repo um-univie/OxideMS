@@ -52,7 +52,6 @@ pub static CLASSYFIRE_TAXONOMY: &[ClassyFireNode] = &[
         key_maccs: &[164, 160, 149],
         prior: 0.98,
     },
-
     // ══════════════════════════════════════════════════════════════════════════
     // Level 2: Superclasses
     // ══════════════════════════════════════════════════════════════════════════
@@ -137,7 +136,6 @@ pub static CLASSYFIRE_TAXONOMY: &[ClassyFireNode] = &[
         key_maccs: &[142, 136, 138, 114],
         prior: 0.15,
     },
-
     // ══════════════════════════════════════════════════════════════════════════
     // Level 3: Classes
     // ══════════════════════════════════════════════════════════════════════════
@@ -187,7 +185,6 @@ pub static CLASSYFIRE_TAXONOMY: &[ClassyFireNode] = &[
         key_maccs: &[144, 145, 139, 143],
         prior: 0.02,
     },
-
     // --- Under Lipids and lipid-like molecules ---
     ClassyFireNode {
         chemont_id: "CHEMONTID:0000017",
@@ -234,7 +231,6 @@ pub static CLASSYFIRE_TAXONOMY: &[ClassyFireNode] = &[
         key_maccs: &[154, 158, 142, 139],
         prior: 0.03,
     },
-
     // --- Under Organoheterocyclic compounds ---
     ClassyFireNode {
         chemont_id: "CHEMONTID:0000078",
@@ -281,7 +277,6 @@ pub static CLASSYFIRE_TAXONOMY: &[ClassyFireNode] = &[
         key_maccs: &[138, 142, 110, 84],
         prior: 0.03,
     },
-
     // --- Under Organic acids and derivatives ---
     ClassyFireNode {
         chemont_id: "CHEMONTID:0000057",
@@ -301,7 +296,6 @@ pub static CLASSYFIRE_TAXONOMY: &[ClassyFireNode] = &[
         key_maccs: &[141, 142, 127, 88],
         prior: 0.10,
     },
-
     // --- Under Organic oxygen compounds ---
     ClassyFireNode {
         chemont_id: "CHEMONTID:0000049",
@@ -312,7 +306,6 @@ pub static CLASSYFIRE_TAXONOMY: &[ClassyFireNode] = &[
         key_maccs: &[143, 139, 145, 147],
         prior: 0.08,
     },
-
     // ══════════════════════════════════════════════════════════════════════════
     // Level 4: Subclasses
     // ══════════════════════════════════════════════════════════════════════════
@@ -371,7 +364,6 @@ pub static CLASSYFIRE_TAXONOMY: &[ClassyFireNode] = &[
         key_maccs: &[144, 139, 143, 145],
         prior: 0.04,
     },
-
     // --- Terpenoid Subclasses ---
     ClassyFireNode {
         chemont_id: "CHEMONTID:0000340",
@@ -409,7 +401,6 @@ pub static CLASSYFIRE_TAXONOMY: &[ClassyFireNode] = &[
         key_maccs: &[160, 158, 154, 141],
         prior: 0.03,
     },
-
     // --- Alkaloid Subclasses ---
     ClassyFireNode {
         chemont_id: "CHEMONTID:0000350",

@@ -114,7 +114,11 @@ impl MorganVocabulary {
 
     /// Builds a vocabulary from an explicit, already-ordered identifier list.
     pub fn from_ids(ids: Vec<u32>) -> Self {
-        let index = ids.iter().enumerate().map(|(slot, &id)| (id, slot)).collect();
+        let index = ids
+            .iter()
+            .enumerate()
+            .map(|(slot, &id)| (id, slot))
+            .collect();
         Self { ids, index }
     }
 
@@ -290,13 +294,21 @@ impl FingerprintDictionary {
 
     /// Sets the prior probabilities directly.
     pub fn set_priors(&mut self, priors: Vec<f32>) {
-        assert_eq!(priors.len(), TOTAL_BITS, "priors length must match TOTAL_BITS");
+        assert_eq!(
+            priors.len(),
+            TOTAL_BITS,
+            "priors length must match TOTAL_BITS"
+        );
         self.priors = priors;
     }
 
     /// Sets the per-bit reliability weights directly. Values are clamped to `[0, 1]`.
     pub fn set_weights(&mut self, weights: Vec<f32>) {
-        assert_eq!(weights.len(), TOTAL_BITS, "weights length must match TOTAL_BITS");
+        assert_eq!(
+            weights.len(),
+            TOTAL_BITS,
+            "weights length must match TOTAL_BITS"
+        );
         self.weights = weights.into_iter().map(|w| w.clamp(0.0, 1.0)).collect();
     }
 
@@ -322,7 +334,11 @@ impl FingerprintDictionary {
         true_neg: &[usize],
         false_neg: &[usize],
     ) {
-        assert_eq!(true_pos.len(), TOTAL_BITS, "confusion counts must match TOTAL_BITS");
+        assert_eq!(
+            true_pos.len(),
+            TOTAL_BITS,
+            "confusion counts must match TOTAL_BITS"
+        );
         for i in 0..TOTAL_BITS {
             let (tp, fp) = (true_pos[i] as f64, false_pos[i] as f64);
             let (tn, fn_) = (true_neg[i] as f64, false_neg[i] as f64);
@@ -445,7 +461,10 @@ impl BinaryFingerprint {
 
     /// Unpacks a 277-byte slice into a 2,214-bit `BinaryFingerprint`.
     pub fn from_packed_bytes(bytes: &[u8]) -> Self {
-        assert!(bytes.len() >= Self::PACKED_BYTES, "bytes slice too short for fingerprint");
+        assert!(
+            bytes.len() >= Self::PACKED_BYTES,
+            "bytes slice too short for fingerprint"
+        );
         let mut bits = vec![false; TOTAL_BITS];
         for i in 0..TOTAL_BITS {
             bits[i] = (bytes[i / 8] & (1 << (i % 8))) != 0;
@@ -460,7 +479,6 @@ impl BinaryFingerprint {
 ///
 /// If the candidate molecular formula lacks specific elements or features (e.g. 0 Nitrogen,
 /// 0 Oxygen, 0 Sulfur, 0 Halogens, 0 DBE, Carbon < 6), any corresponding substructure
-
 
 #[cfg(test)]
 mod tests {
@@ -499,7 +517,9 @@ mod tests {
         let smiles = "CN1C=NC2=C1C(=O)N(C(=O)N2C)C";
 
         let folded = FingerprintDictionary::new();
-        let folded_bits = folded.ground_truth_fingerprint(smiles).expect("caffeine parses");
+        let folded_bits = folded
+            .ground_truth_fingerprint(smiles)
+            .expect("caffeine parses");
         assert_eq!(folded_bits.len(), TOTAL_BITS);
         assert!(folded_bits.iter().any(|&b| b));
 
@@ -515,7 +535,9 @@ mod tests {
         let mut dict = FingerprintDictionary::new();
         dict.set_morgan_vocabulary(vocabulary.clone());
 
-        let bits = dict.ground_truth_fingerprint(smiles).expect("caffeine parses");
+        let bits = dict
+            .ground_truth_fingerprint(smiles)
+            .expect("caffeine parses");
         assert_eq!(bits.len(), TOTAL_BITS);
 
         // MACCS is untouched by the Morgan layout.
@@ -528,7 +550,10 @@ mod tests {
         let actual: std::collections::HashSet<usize> = (0..MORGAN_BITS)
             .filter(|&i| bits[MORGAN_OFFSET + i])
             .collect();
-        assert_eq!(actual, expected, "vocabulary slots must be exactly the molecule's identifiers");
+        assert_eq!(
+            actual, expected,
+            "vocabulary slots must be exactly the molecule's identifiers"
+        );
         assert!(
             actual.iter().all(|&i| i < MORGAN_VOCAB_SLOTS),
             "no identifier should have reached the folded tail"
@@ -536,7 +561,9 @@ mod tests {
 
         // A structure whose identifiers are absent from the vocabulary still gets bits,
         // in the folded tail rather than nowhere.
-        let other = dict.ground_truth_fingerprint("CCCCCCCCCCCCCCCCCC(=O)O").expect("stearic acid parses");
+        let other = dict
+            .ground_truth_fingerprint("CCCCCCCCCCCCCCCCCC(=O)O")
+            .expect("stearic acid parses");
         assert!(
             (MORGAN_VOCAB_SLOTS..MORGAN_BITS).any(|i| other[MORGAN_OFFSET + i]),
             "identifiers outside the vocabulary must fold into the tail"
@@ -586,9 +613,19 @@ mod tests {
 
         dict.set_weights_from_confusion(&tp, &fp, &tn, &fn_);
 
-        assert!((dict.weights[0] - 1.0).abs() < 1e-6, "perfect bit: {}", dict.weights[0]);
-        assert_eq!(dict.weights[1], 0.0, "constant predictor must carry no weight");
-        assert_eq!(dict.weights[2], 0.0, "anti-correlated bit must be floored at zero");
+        assert!(
+            (dict.weights[0] - 1.0).abs() < 1e-6,
+            "perfect bit: {}",
+            dict.weights[0]
+        );
+        assert_eq!(
+            dict.weights[1], 0.0,
+            "constant predictor must carry no weight"
+        );
+        assert_eq!(
+            dict.weights[2], 0.0,
+            "anti-correlated bit must be floored at zero"
+        );
         assert!(
             dict.weights[3] > 0.0 && dict.weights[3] < 1.0,
             "partial bit: {}",
@@ -601,7 +638,7 @@ mod tests {
         let mut dict = FingerprintDictionary::new();
         let mut counts = vec![0usize; TOTAL_BITS];
         counts[0] = 100; // MACCS key 0 set in 100/200 molecules
-        counts[1] = 0;   // MACCS key 1 never set
+        counts[1] = 0; // MACCS key 1 never set
 
         dict.set_priors_from_counts(&counts, 200);
 

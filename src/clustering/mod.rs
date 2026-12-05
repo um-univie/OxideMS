@@ -1,7 +1,5 @@
 pub mod bitset;
 pub mod cluster;
-#[cfg(feature = "ml")]
-pub mod cluster_burn;
 #[cfg(feature = "gpu")]
 pub mod gpu;
 pub mod k_cluster_ivf;

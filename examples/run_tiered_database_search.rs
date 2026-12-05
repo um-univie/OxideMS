@@ -7,11 +7,11 @@
 //! 4. Backward structure score feedback boosting the authentic formula to Rank #1
 
 use oxidems_lib::io::mgf::MgfParser;
+use oxidems_lib::sirius::Adduct;
 use oxidems_lib::sirius::fingerprint::{DatabaseScope, FingerprintPredictor, StructureDatabase};
 use oxidems_lib::sirius::workflow::{
     AdductSearchStrategy, SiriusClusteringWorkflow, SiriusWorkflowConfig, WorkflowPreset,
 };
-use oxidems_lib::sirius::Adduct;
 use oxidems_lib::workflow::MassTolerance;
 use rayon::prelude::*;
 use std::path::Path;
@@ -49,7 +49,8 @@ fn main() {
     let t_db = Instant::now();
 
     let mut db = if Path::new(bio_oxdb_path).exists() {
-        let loaded = StructureDatabase::load_from_file(bio_oxdb_path).expect("Failed to load biometabolites.oxdb");
+        let loaded = StructureDatabase::load_from_file(bio_oxdb_path)
+            .expect("Failed to load biometabolites.oxdb");
         println!(
             "  [Tier 1: BioMetabolites] Loaded {} structures across {} formulas in {:.2} ms",
             loaded.total_structures,
@@ -63,7 +64,8 @@ fn main() {
 
     if Path::new(pubchem_oxdb_path).exists() {
         let t_pc = Instant::now();
-        let pc_loaded = StructureDatabase::load_from_file(pubchem_oxdb_path).expect("Failed to load pubchem_subset.oxdb");
+        let pc_loaded = StructureDatabase::load_from_file(pubchem_oxdb_path)
+            .expect("Failed to load pubchem_subset.oxdb");
         let added_structs = pc_loaded.total_structures;
         let added_formulas = pc_loaded.entries_by_formula.len();
         for (f, structs) in pc_loaded.entries_by_formula {
@@ -116,9 +118,14 @@ fn main() {
 
     // 4. Evaluate on Authentic Reference Spectra in Parallel with Rayon
     let gnps_mgf = "test_files/gnps_eval_100.mgf";
-    println!("\nEvaluating Workflow on Authentic Standards from {}...", gnps_mgf);
+    println!(
+        "\nEvaluating Workflow on Authentic Standards from {}...",
+        gnps_mgf
+    );
     let mut parser = MgfParser::default();
-    let records = parser.parse_file(gnps_mgf).expect("Failed to parse GNPS MGF");
+    let records = parser
+        .parse_file(gnps_mgf)
+        .expect("Failed to parse GNPS MGF");
     let target_records: Vec<_> = records.into_iter().take(30).collect();
 
     let t_eval_start = Instant::now();
@@ -155,11 +162,12 @@ fn main() {
                         .map(|cl| cl.name.clone())
                         .unwrap_or_else(|| "Unclassified".to_string());
 
-                    let (struct_name, tanimoto) = if let Some(top_struct) = top_cand.structural_candidates.first() {
-                        (top_struct.name.clone(), top_struct.tanimoto_similarity)
-                    } else {
-                        ("No DB Match".to_string(), 0.0)
-                    };
+                    let (struct_name, tanimoto) =
+                        if let Some(top_struct) = top_cand.structural_candidates.first() {
+                            (top_struct.name.clone(), top_struct.tanimoto_similarity)
+                        } else {
+                            ("No DB Match".to_string(), 0.0)
+                        };
 
                     return Some(BenchmarkResult {
                         id: idx + 1,
@@ -180,12 +188,23 @@ fn main() {
 
     let total_wall_time = t_eval_start.elapsed().as_secs_f64();
 
-    println!("\n---------------------------------------------------------------------------------------------------------------------------------");
+    println!(
+        "\n---------------------------------------------------------------------------------------------------------------------------------"
+    );
     println!(
         "{:<3} | {:<22} | {:<9} | {:<12} | {:<6} | {:<22} | {:<24} | {:<6}",
-        "#", "Compound Standard", "Prec m/z", "Top Formula", "Score", "Top Structure Match", "CANOPUS Class", "Tanimoto"
+        "#",
+        "Compound Standard",
+        "Prec m/z",
+        "Top Formula",
+        "Score",
+        "Top Structure Match",
+        "CANOPUS Class",
+        "Tanimoto"
     );
-    println!("---------------------------------------------------------------------------------------------------------------------------------");
+    println!(
+        "---------------------------------------------------------------------------------------------------------------------------------"
+    );
 
     let mut annotated_count = 0;
     let mut structure_matched_count = 0;
@@ -217,12 +236,29 @@ fn main() {
         }
     }
 
-    println!("---------------------------------------------------------------------------------------------------------------------------------");
-    println!("                                         Parallel Rayon Execution Summary                                                        ");
-    println!("---------------------------------------------------------------------------------------------------------------------------------");
+    println!(
+        "---------------------------------------------------------------------------------------------------------------------------------"
+    );
+    println!(
+        "                                         Parallel Rayon Execution Summary                                                        "
+    );
+    println!(
+        "---------------------------------------------------------------------------------------------------------------------------------"
+    );
     println!("  Total Spectra Processed:             {}", annotated_count);
-    println!("  Structures Identified via Fingerprint: {} ({:.1}%)", structure_matched_count, (structure_matched_count as f64 / annotated_count.max(1) as f64) * 100.0);
-    println!("  Average Spectrum Latency (CPU time): {:.2} ms / spectrum", sum_latency_ms / annotated_count.max(1) as f64);
-    println!("  Total Wall-Clock Processing Time:    {:.2} s ({:.1} spectra / sec)", total_wall_time, annotated_count as f64 / total_wall_time);
+    println!(
+        "  Structures Identified via Fingerprint: {} ({:.1}%)",
+        structure_matched_count,
+        (structure_matched_count as f64 / annotated_count.max(1) as f64) * 100.0
+    );
+    println!(
+        "  Average Spectrum Latency (CPU time): {:.2} ms / spectrum",
+        sum_latency_ms / annotated_count.max(1) as f64
+    );
+    println!(
+        "  Total Wall-Clock Processing Time:    {:.2} s ({:.1} spectra / sec)",
+        total_wall_time,
+        annotated_count as f64 / total_wall_time
+    );
     println!("=========================================================================");
 }

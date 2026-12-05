@@ -272,7 +272,10 @@ fn widen(tolerance: MassTolerance, factor: f64) -> MassTolerance {
 
 /// Peaks with at least one decomposition, and so able to anchor a drift estimate.
 fn anchor_count(annotated: &[AnnotatedPeak]) -> usize {
-    annotated.iter().filter(|p| !p.candidates.is_empty()).count()
+    annotated
+        .iter()
+        .filter(|p| !p.candidates.is_empty())
+        .count()
 }
 
 /// Estimate the spectrum's systematic mass drift, in ppm, from the peaks that
@@ -407,7 +410,11 @@ fn median_linear_recalibration(points: &[(f64, f64)]) -> Option<(f64, f64)> {
 /// `None` when the tree offers too little evidence, in which case SIRIUS returns
 /// the identity function and the candidate keeps its original tree.
 fn recalibration_from_tree(tree: &FragmentationTree, adduct: &Adduct) -> Option<(f64, f64)> {
-    let parent_mz = tree.nodes.iter().map(|n| n.mz).fold(f64::NEG_INFINITY, f64::max);
+    let parent_mz = tree
+        .nodes
+        .iter()
+        .map(|n| n.mz)
+        .fold(f64::NEG_INFINITY, f64::max);
     let refs: Vec<(f64, f64, f32)> = tree
         .nodes
         .iter()
@@ -506,7 +513,13 @@ impl Default for FragmentationTreeBuilder {
 
 impl FragmentationTreeBuilder {
     /// The isotope term used by this solver, shared with workflow prescoring.
-    pub fn isotope_score(&self, precursor_formula: &Formula, ms1_peaks: &[Peak], precursor_mz: f64, adduct: &Adduct) -> f64 {
+    pub fn isotope_score(
+        &self,
+        precursor_formula: &Formula,
+        ms1_peaks: &[Peak],
+        precursor_mz: f64,
+        adduct: &Adduct,
+    ) -> f64 {
         if self.config.use_isotopes && ms1_peaks.len() >= 2 {
             if self.config.scoring == ScoringModel::Sirius {
                 super::sirius_scoring::isotope_score(
@@ -530,7 +543,14 @@ impl FragmentationTreeBuilder {
     }
 
     /// Candidate search with the same MS1 evidence and adduct as final ranking.
-    pub fn build_trees_with_adduct_and_ms1(&self, formulas: &[Formula], precursor_mz: f64, peaks: &[Peak], ms1_peaks: &[Peak], adduct: &Adduct) -> Vec<(Formula, FragmentationTree)> {
+    pub fn build_trees_with_adduct_and_ms1(
+        &self,
+        formulas: &[Formula],
+        precursor_mz: f64,
+        peaks: &[Peak],
+        ms1_peaks: &[Peak],
+        adduct: &Adduct,
+    ) -> Vec<(Formula, FragmentationTree)> {
         self.build_trees_for_candidates_inner(formulas, precursor_mz, peaks, ms1_peaks, adduct)
     }
 
@@ -550,7 +570,10 @@ impl FragmentationTreeBuilder {
                 .with_adduct(adduct)
                 .with_learned_losses(config.learned_loss_model),
             scorer: FormulaScorer::new(config.mass_sigma_ppm, 0.05),
-            rules: ChemicalRules { loss_gate: config.loss_gate, ..ChemicalRules::loose() },
+            rules: ChemicalRules {
+                loss_gate: config.loss_gate,
+                ..ChemicalRules::loose()
+            },
             config,
         }
     }
@@ -645,7 +668,11 @@ impl FragmentationTreeBuilder {
                 None if anchor_count(&precomputed_peaks) < MIN_RECALIBRATION_ANCHORS
                     && peaks.len() >= MIN_RECALIBRATION_ANCHORS =>
                 {
-                    let source: &[Peak] = if corrected.is_empty() { peaks } else { &corrected };
+                    let source: &[Peak] = if corrected.is_empty() {
+                        peaks
+                    } else {
+                        &corrected
+                    };
                     let wide = widen(self.config.tolerance, RECALIBRATION_SEARCH_FACTOR);
                     estimate_drift_ppm(&annotator.annotate_peaks(source, &max_formula, wide))
                 }
@@ -654,10 +681,17 @@ impl FragmentationTreeBuilder {
 
             let Some(drift_ppm) = drift_ppm else { break };
 
-            let source: &[Peak] = if corrected.is_empty() { peaks } else { &corrected };
+            let source: &[Peak] = if corrected.is_empty() {
+                peaks
+            } else {
+                &corrected
+            };
             corrected = source
                 .iter()
-                .map(|p| Peak { mz: p.mz * (1.0 + drift_ppm * 1e-6), intensity: p.intensity })
+                .map(|p| Peak {
+                    mz: p.mz * (1.0 + drift_ppm * 1e-6),
+                    intensity: p.intensity,
+                })
                 .collect();
 
             let mut reannotated =
@@ -727,7 +761,10 @@ impl FragmentationTreeBuilder {
                 order.sort_by(|&a, &b| trial[b].total_score.total_cmp(&trial[a].total_score));
                 let high_quality = order.iter().take(SIRIUS_BEAUTIFY_TOP_N).any(|&i| {
                     let t = &trial[i];
-                    let need = t.total_peaks.saturating_sub(2).min(SIRIUS_MIN_EXPLAINED_PEAKS);
+                    let need = t
+                        .total_peaks
+                        .saturating_sub(2)
+                        .min(SIRIUS_MIN_EXPLAINED_PEAKS);
                     t.explained_intensity >= SIRIUS_MIN_EXPLAINED_INTENSITY as f32
                         && t.nodes.len() >= need
                 });
@@ -781,7 +818,10 @@ impl FragmentationTreeBuilder {
             if first_pass != self.config.solver {
                 let mut order: Vec<usize> = (0..results.len()).collect();
                 order.sort_by(|&a, &b| {
-                    results[b].1.total_score.total_cmp(&results[a].1.total_score)
+                    results[b]
+                        .1
+                        .total_score
+                        .total_cmp(&results[a].1.total_score)
                 });
                 let resolved: Vec<(usize, FragmentationTree)> = order
                     .iter()
@@ -819,7 +859,12 @@ impl FragmentationTreeBuilder {
         // does not pay for itself is discarded rather than trusted.
         if self.config.recalibrate {
             let mut order: Vec<usize> = (0..results.len()).collect();
-            order.sort_by(|&a, &b| results[b].1.total_score.total_cmp(&results[a].1.total_score));
+            order.sort_by(|&a, &b| {
+                results[b]
+                    .1
+                    .total_score
+                    .total_cmp(&results[a].1.total_score)
+            });
             let recalibrated: Vec<(usize, FragmentationTree)> = order
                 .iter()
                 .take(RECAL_TOP_N)
@@ -830,7 +875,10 @@ impl FragmentationTreeBuilder {
                     let (intercept, slope) = recalibration_from_tree(&results[i].1, adduct)?;
                     let recal: Vec<Peak> = peaks
                         .iter()
-                        .map(|p| Peak { mz: intercept + slope * p.mz, intensity: p.intensity })
+                        .map(|p| Peak {
+                            mz: intercept + slope * p.mz,
+                            intensity: p.intensity,
+                        })
                         .collect();
                     let mut reannotated =
                         annotator.annotate_peaks(&recal, &cand, self.config.tolerance);
@@ -869,7 +917,9 @@ impl FragmentationTreeBuilder {
         precursor_mz: f64,
         peaks: &[Peak],
     ) -> FragmentationTree {
-        let annotated_peaks = self.annotator.annotate_peaks(peaks, precursor_formula, self.config.tolerance);
+        let annotated_peaks =
+            self.annotator
+                .annotate_peaks(peaks, precursor_formula, self.config.tolerance);
         self.build_tree_from_annotated(precursor_formula, precursor_mz, peaks, &annotated_peaks)
     }
 
@@ -962,7 +1012,9 @@ impl FragmentationTreeBuilder {
                 mz: precursor_mz,
                 intensity: 100.0,
                 relative_intensity: 1.0,
-                node_score: self.scorer.score_mass_accuracy(predicted_precursor_mz, precursor_mz)
+                node_score: self
+                    .scorer
+                    .score_mass_accuracy(predicted_precursor_mz, precursor_mz)
                     + root_isotope,
             };
             return FragmentationTree {
@@ -978,7 +1030,11 @@ impl FragmentationTreeBuilder {
         }
 
         // 1. Build Vertices: Root (Precursor) + Sub-formula annotations for each peak
-        let max_intensity = peaks.iter().map(|p| p.intensity).fold(0.0f32, f32::max).max(1e-6);
+        let max_intensity = peaks
+            .iter()
+            .map(|p| p.intensity)
+            .fold(0.0f32, f32::max)
+            .max(1e-6);
         let total_spectral_intensity: f32 = peaks.iter().map(|p| p.intensity).sum();
 
         let mut vertices: Vec<GraphVertex> = Vec::new();
@@ -997,7 +1053,8 @@ impl FragmentationTreeBuilder {
                 sirius_sd(precursor_mz),
             )
         } else {
-            self.scorer.score_mass_accuracy(predicted_precursor_mz, precursor_mz)
+            self.scorer
+                .score_mass_accuracy(predicted_precursor_mz, precursor_mz)
         };
         let root_weight = if sirius {
             super::sirius_scoring::vertex_score(
@@ -1225,12 +1282,12 @@ impl FragmentationTreeBuilder {
         let precursor_peak = peaks
             .iter()
             .enumerate()
-            .filter(|(_, p)| {
-                self.config
-                    .tolerance
-                    .is_within(p.mz, precursor_mz)
-            })
-            .max_by(|(_, a), (_, b)| a.intensity.partial_cmp(&b.intensity).unwrap_or(std::cmp::Ordering::Equal));
+            .filter(|(_, p)| self.config.tolerance.is_within(p.mz, precursor_mz))
+            .max_by(|(_, a), (_, b)| {
+                a.intensity
+                    .partial_cmp(&b.intensity)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            });
 
         // Colors (peak indices) the root already claims: the precursor peak, so
         // no fragment can be credited with that intensity a second time.
@@ -1240,24 +1297,21 @@ impl FragmentationTreeBuilder {
             SolverKind::CriticalPath => {
                 select_critical_path(&vertices, &edges, &out_edges, num_vertices, &root_colors)
             }
-            SolverKind::DagDp => {
-                select_dag_dp(&vertices, &edges, num_vertices, &root_colors)
-            }
+            SolverKind::DagDp => select_dag_dp(&vertices, &edges, num_vertices, &root_colors),
             SolverKind::Exact => {
                 select_exact(&vertices, &edges, &out_edges, num_vertices, &root_colors)
             }
-            SolverKind::Ilp => {
-                select_ilp(&vertices, &edges, num_vertices, &root_colors)
-                    .unwrap_or_else(|| {
-                        select_exact(&vertices, &edges, &out_edges, num_vertices, &root_colors)
-                    })
-            }
+            SolverKind::Ilp => select_ilp(&vertices, &edges, num_vertices, &root_colors)
+                .unwrap_or_else(|| {
+                    select_exact(&vertices, &edges, &out_edges, num_vertices, &root_colors)
+                }),
         };
 
         // 4. Construct Final Fragmentation Tree
         let mut final_nodes = Vec::with_capacity(tree_vertices.len());
         let mut final_edges = Vec::with_capacity(tree_vertices.len().saturating_sub(1));
-        let mut graph_to_tree_id: HashMap<usize, usize> = HashMap::with_capacity_and_hasher(tree_vertices.len(), Default::default());
+        let mut graph_to_tree_id: HashMap<usize, usize> =
+            HashMap::with_capacity_and_hasher(tree_vertices.len(), Default::default());
 
         for (tree_id, &v_id) in tree_vertices.iter().enumerate() {
             graph_to_tree_id.insert(v_id, tree_id);
@@ -1293,7 +1347,8 @@ impl FragmentationTreeBuilder {
             total_explained_intensity += v.intensity;
             tree_score += v.weight;
 
-            let edge_idx = parent_edge[v_id].expect("every vertex but the root is appended with its parent edge");
+            let edge_idx = parent_edge[v_id]
+                .expect("every vertex but the root is appended with its parent edge");
             let edge = &edges[edge_idx];
 
             final_edges.push(TreeEdge {
@@ -1547,7 +1602,10 @@ fn select_ilp(
     }
 
     let mut vars = variables!();
-    let x: Vec<_> = usable.iter().map(|_| vars.add(variable().binary())).collect();
+    let x: Vec<_> = usable
+        .iter()
+        .map(|_| vars.add(variable().binary()))
+        .collect();
 
     let objective: Expression = usable
         .iter()
@@ -1562,7 +1620,11 @@ fn select_ilp(
     // pays more for the extra rows than the nonzeros cost.
     let mut incoming: Vec<Expression> = vec![Expression::from(0.0); num_vertices];
     // Colours are dense peak indices, so a Vec beats hashing every edge.
-    let n_colors = vertices.iter().filter_map(|v| v.peak_idx).max().map_or(0, |m| m + 1);
+    let n_colors = vertices
+        .iter()
+        .filter_map(|v| v.peak_idx)
+        .max()
+        .map_or(0, |m| m + 1);
     let mut by_color: Vec<Option<Expression>> = vec![None; n_colors];
     let mut touched: Vec<usize> = Vec::new();
     for (&e, xi) in usable.iter().zip(&x) {
@@ -1664,7 +1726,9 @@ fn select_exact(
 
     // vertices participating in the DP: root + fragments whose colour is in play.
     let vbit = |v: usize| -> Option<usize> {
-        vertices[v].peak_idx.and_then(|c| color_bit.get(&c).copied())
+        vertices[v]
+            .peak_idx
+            .and_then(|c| color_bit.get(&c).copied())
     };
     let full: u32 = if k == 32 { u32::MAX } else { (1u32 << k) - 1 };
 
@@ -1708,7 +1772,10 @@ fn select_exact(
                         }
                         let s_new = s_here | s_child;
                         let sc_new = sc_here + edges[edge_idx].weight + sc_child;
-                        if local.get(&s_new).map_or(true, |&(cur, _)| sc_new > cur + 1e-9) {
+                        if local
+                            .get(&s_new)
+                            .map_or(true, |&(cur, _)| sc_new > cur + 1e-9)
+                        {
                             local.insert(s_new, (sc_new, Back::Child(edge_idx, s_child)));
                             changed = true;
                         }
@@ -1721,7 +1788,7 @@ fn select_exact(
 
     let best_set = g[0]
         .iter()
-        .max_by(|a, b| a.1 .0.total_cmp(&b.1 .0))
+        .max_by(|a, b| a.1.0.total_cmp(&b.1.0))
         .map(|(&s, _)| s)
         .unwrap_or(0);
 
@@ -1757,14 +1824,22 @@ mod tests {
     fn median_linear_recalibration_recovers_a_known_distortion_despite_an_outlier() {
         // f(mz) = 0.002 + (1 - 3e-6) * mz: a 0.002 Da offset and a -3 ppm slope.
         let (want_intercept, want_slope) = (0.002, 1.0 - 3e-6);
-        let theoretical = [110.0, 145.5, 180.25, 223.0, 260.5, 301.75, 340.0, 388.5, 421.0];
+        let theoretical = [
+            110.0, 145.5, 180.25, 223.0, 260.5, 301.75, 340.0, 388.5, 421.0,
+        ];
         let mut points: Vec<(f64, f64)> = theoretical
             .iter()
             .map(|&t| ((t - want_intercept) / want_slope, t))
             .collect();
         let (intercept, slope) = median_linear_recalibration(&points).unwrap();
-        assert!((slope - want_slope).abs() < 1e-9, "slope {slope} != {want_slope}");
-        assert!((intercept - want_intercept).abs() < 1e-6, "intercept {intercept}");
+        assert!(
+            (slope - want_slope).abs() < 1e-9,
+            "slope {slope} != {want_slope}"
+        );
+        assert!(
+            (intercept - want_intercept).abs() < 1e-6,
+            "intercept {intercept}"
+        );
 
         // One reference assigned the wrong formula, 40 mDa out.
         points[4].1 += 0.04;
@@ -1780,8 +1855,9 @@ mod tests {
     #[test]
     fn fair_distributed_subset_caps_each_hundred_dalton_bin() {
         // 9 references under 100 Da, 2 between 100 and 200, 1 between 200 and 300.
-        let mut refs: Vec<(f64, f64, f32)> =
-            (0..9).map(|i| (10.0 + i as f64 * 5.0, 10.0 + i as f64 * 5.0, i as f32)).collect();
+        let mut refs: Vec<(f64, f64, f32)> = (0..9)
+            .map(|i| (10.0 + i as f64 * 5.0, 10.0 + i as f64 * 5.0, i as f32))
+            .collect();
         refs.push((120.0, 120.0, 1.0));
         refs.push((150.0, 150.0, 2.0));
         refs.push((250.0, 250.0, 1.0));
@@ -1793,7 +1869,10 @@ mod tests {
         assert_eq!(subset.len(), 5 + 2 + 1);
         // and it keeps the most intense of the crowd, not the first five.
         let kept: Vec<f64> = subset.iter().filter(|p| p.0 < 100.0).map(|p| p.0).collect();
-        assert!(kept.contains(&50.0), "kept {kept:?}, expected the high-intensity end");
+        assert!(
+            kept.contains(&50.0),
+            "kept {kept:?}, expected the high-intensity end"
+        );
     }
 
     #[test]
@@ -1803,9 +1882,18 @@ mod tests {
         let formula = Formula::from_str("C8H10N4O2").unwrap();
         let precursor_mz = 195.0877;
         let peaks = vec![
-            Peak { mz: precursor_mz, intensity: 100.0 },
-            Peak { mz: 138.0662, intensity: 30.0 },
-            Peak { mz: 110.0713, intensity: 10.0 },
+            Peak {
+                mz: precursor_mz,
+                intensity: 100.0,
+            },
+            Peak {
+                mz: 138.0662,
+                intensity: 30.0,
+            },
+            Peak {
+                mz: 110.0713,
+                intensity: 10.0,
+            },
         ];
 
         let builder = FragmentationTreeBuilder::new(TreeSolverConfig::default());
@@ -1830,8 +1918,14 @@ mod tests {
         // explained fraction must not be inflated by pretending otherwise.
         let formula = Formula::from_str("C8H10N4O2").unwrap();
         let peaks = vec![
-            Peak { mz: 138.0662, intensity: 30.0 },
-            Peak { mz: 110.0713, intensity: 10.0 },
+            Peak {
+                mz: 138.0662,
+                intensity: 30.0,
+            },
+            Peak {
+                mz: 110.0713,
+                intensity: 10.0,
+            },
         ];
 
         let builder = FragmentationTreeBuilder::new(TreeSolverConfig::default());
@@ -1866,14 +1960,27 @@ mod tests {
             (
                 "C9H22O4P2S4",
                 384.994891,
-                &[(96.9508, 8.0), (114.9613, 38.0), (142.9385, 100.0), (170.9698, 27.0)],
+                &[
+                    (96.9508, 8.0),
+                    (114.9613, 38.0),
+                    (142.9385, 100.0),
+                    (170.9698, 27.0),
+                ],
             ),
         ];
         for (f, mz, peaks) in cases {
             let formula = Formula::from_str(f).unwrap();
-            let pk: Vec<Peak> = peaks.iter().map(|&(m, i)| Peak { mz: m, intensity: i }).collect();
-            let dp = FragmentationTreeBuilder::new(cfg(SolverKind::Exact)).build_tree(&formula, mz, &pk);
-            let ilp = FragmentationTreeBuilder::new(cfg(SolverKind::Ilp)).build_tree(&formula, mz, &pk);
+            let pk: Vec<Peak> = peaks
+                .iter()
+                .map(|&(m, i)| Peak {
+                    mz: m,
+                    intensity: i,
+                })
+                .collect();
+            let dp =
+                FragmentationTreeBuilder::new(cfg(SolverKind::Exact)).build_tree(&formula, mz, &pk);
+            let ilp =
+                FragmentationTreeBuilder::new(cfg(SolverKind::Ilp)).build_tree(&formula, mz, &pk);
             assert!(
                 (dp.total_score - ilp.total_score).abs() < 1e-6,
                 "{f}: DP {} != ILP {}",
@@ -1913,16 +2020,27 @@ mod tests {
             (
                 "C9H22O4P2S4",
                 384.994891,
-                &[(96.9508, 8.0), (114.9613, 38.0), (142.9385, 100.0), (170.9698, 27.0)],
+                &[
+                    (96.9508, 8.0),
+                    (114.9613, 38.0),
+                    (142.9385, 100.0),
+                    (170.9698, 27.0),
+                ],
             ),
         ];
         for (f, mz, peaks) in cases {
             let formula = Formula::from_str(f).unwrap();
-            let pk: Vec<Peak> = peaks.iter().map(|&(m, i)| Peak { mz: m, intensity: i }).collect();
+            let pk: Vec<Peak> = peaks
+                .iter()
+                .map(|&(m, i)| Peak {
+                    mz: m,
+                    intensity: i,
+                })
+                .collect();
             let t_cp = FragmentationTreeBuilder::new(cfg(SolverKind::CriticalPath))
                 .build_tree(&formula, mz, &pk);
-            let t_ex = FragmentationTreeBuilder::new(cfg(SolverKind::Exact))
-                .build_tree(&formula, mz, &pk);
+            let t_ex =
+                FragmentationTreeBuilder::new(cfg(SolverKind::Exact)).build_tree(&formula, mz, &pk);
             assert!(
                 t_ex.total_score >= t_cp.total_score - 1e-6,
                 "{f}: exact {} < critical {}",
@@ -1936,7 +2054,11 @@ mod tests {
                     assert!(seen.insert(pi), "{f}: exact tree reuses peak {pi}");
                 }
             }
-            assert_eq!(t_ex.edges.len(), t_ex.nodes.len() - 1, "{f}: exact tree not a tree");
+            assert_eq!(
+                t_ex.edges.len(),
+                t_ex.nodes.len() - 1,
+                "{f}: exact tree not a tree"
+            );
         }
     }
 }

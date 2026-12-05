@@ -159,7 +159,8 @@ impl Adduct {
 
     pub fn formate() -> Self {
         // [M+HCOO]- = M + 12C + 1H + 2*16O + e-
-        let hcoo_mass = MONOISOTOPIC_MASSES[6] + MONOISOTOPIC_MASSES[1] + 2.0 * MONOISOTOPIC_MASSES[8];
+        let hcoo_mass =
+            MONOISOTOPIC_MASSES[6] + MONOISOTOPIC_MASSES[1] + 2.0 * MONOISOTOPIC_MASSES[8];
         Self {
             name: "[M+HCOO]-".to_string(),
             charge: -1,
@@ -172,7 +173,9 @@ impl Adduct {
 
     pub fn acetate() -> Self {
         // [M+CH3COO]- = M + 2*12C + 3*1H + 2*16O + e-
-        let ch3coo_mass = 2.0 * MONOISOTOPIC_MASSES[6] + 3.0 * MONOISOTOPIC_MASSES[1] + 2.0 * MONOISOTOPIC_MASSES[8];
+        let ch3coo_mass = 2.0 * MONOISOTOPIC_MASSES[6]
+            + 3.0 * MONOISOTOPIC_MASSES[1]
+            + 2.0 * MONOISOTOPIC_MASSES[8];
         Self {
             name: "[M+CH3COO]-".to_string(),
             charge: -1,
@@ -264,7 +267,9 @@ impl FromStr for Adduct {
             "[M+Na]+" | "[M+Na]" | "M+Na" => Ok(Adduct::sodium()),
             "[M+K]+" | "[M+K]" | "M+K" => Ok(Adduct::potassium()),
             "[M+NH4]+" | "[M+NH4]" | "M+NH4" => Ok(Adduct::ammonium()),
-            "[M+H-H2O]+" | "[M-H2O+H]+" | "[M+H-H2O]" | "[M-H2O+H]" => Ok(Adduct::water_loss_protonated()),
+            "[M+H-H2O]+" | "[M-H2O+H]+" | "[M+H-H2O]" | "[M-H2O+H]" => {
+                Ok(Adduct::water_loss_protonated())
+            }
             "[M+Cl]-" | "[M+Cl]" | "M+Cl" => Ok(Adduct::chloride()),
             "[M+HCOO]-" | "[M+FA-H]-" | "[M+HCO2]-" => Ok(Adduct::formate()),
             "[M+CH3COO]-" | "[M+Ac-H]-" => Ok(Adduct::acetate()),

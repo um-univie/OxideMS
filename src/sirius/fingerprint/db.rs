@@ -10,12 +10,12 @@ use super::predictor::PredictedFingerprint;
 use super::search::FingerprintSearcher;
 use crate::sirius::formula::Formula;
 use crate::sirius::workflow::CandidateStructureMatch;
+use rayon::prelude::*;
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
-use rayon::prelude::*;
 
 /// Biological origin or sample context for intelligent candidate structure filtering.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -149,7 +149,11 @@ impl StructureDatabase {
     }
 
     /// Retrieves candidate structures matching an exact molecular formula filtered by sample context.
-    pub fn get_candidates_for_context(&self, formula: &Formula, context: SampleContext) -> Vec<DatabaseStructure> {
+    pub fn get_candidates_for_context(
+        &self,
+        formula: &Formula,
+        context: SampleContext,
+    ) -> Vec<DatabaseStructure> {
         let raw_candidates = self.get_candidates(formula);
         if context == SampleContext::AllBio || context == SampleContext::AllChemicals {
             return raw_candidates;
@@ -210,25 +214,37 @@ impl StructureDatabase {
         );
 
         let owned;
-        let source = if let Some(entries) = self.entries_by_formula.get(formula).filter(|entries| !entries.is_empty()) {
+        let source = if let Some(entries) = self
+            .entries_by_formula
+            .get(formula)
+            .filter(|entries| !entries.is_empty())
+        {
             entries.as_slice()
         } else {
             owned = self.get_candidates(formula);
             owned.as_slice()
         };
-        let candidates: Vec<_> = source.iter().filter(|cand| {
-            context == SampleContext::AllBio || context == SampleContext::AllChemicals
-                || cand.contexts.is_empty() || cand.contexts.contains(&context)
-                || cand.contexts.contains(&SampleContext::AllBio)
-        }).collect();
+        let candidates: Vec<_> = source
+            .iter()
+            .filter(|cand| {
+                context == SampleContext::AllBio
+                    || context == SampleContext::AllChemicals
+                    || cand.contexts.is_empty()
+                    || cand.contexts.contains(&context)
+                    || cand.contexts.contains(&SampleContext::AllBio)
+            })
+            .collect();
         if candidates.is_empty() {
             return Vec::new();
         }
 
         let table = searcher.prepare(predicted_fp);
 
-        let mut ranked: Vec<_> = candidates.iter().enumerate()
-            .map(|(i, cand)| (i, table.score(&cand.fingerprint))).collect();
+        let mut ranked: Vec<_> = candidates
+            .iter()
+            .enumerate()
+            .map(|(i, cand)| (i, table.score(&cand.fingerprint)))
+            .collect();
         // Preserve input-order tie breaking without cloning candidate metadata.
         let compare = |a: &(usize, f64), b: &(usize, f64)| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0));
         if ranked.len() > top_k {
@@ -236,19 +252,31 @@ impl StructureDatabase {
             ranked.truncate(top_k);
         }
         ranked.sort_by(compare);
-        ranked.into_iter().map(|(i, score)| {
-            let cand = &candidates[i];
-            CandidateStructureMatch {
-                name: cand.name.clone(), smiles: cand.smiles.clone(), inchi_key: cand.inchi_key.clone(),
-                tanimoto_similarity: FingerprintSearcher::tanimoto_similarity(predicted_fp, &cand.fingerprint, 0.5) as f32,
-                mod_platt_score: score,
-            }
-        }).collect()
-
+        ranked
+            .into_iter()
+            .map(|(i, score)| {
+                let cand = &candidates[i];
+                CandidateStructureMatch {
+                    name: cand.name.clone(),
+                    smiles: cand.smiles.clone(),
+                    inchi_key: cand.inchi_key.clone(),
+                    tanimoto_similarity: FingerprintSearcher::tanimoto_similarity(
+                        predicted_fp,
+                        &cand.fingerprint,
+                        0.5,
+                    ) as f32,
+                    mod_platt_score: score,
+                }
+            })
+            .collect()
     }
 
     /// Ingests all reference compounds and authentic standards from a MoNA / MassBank MSP file in parallel with Rayon.
-    pub fn ingest_mona_msp<P: AsRef<Path>>(&mut self, path: P, max_records: usize) -> io::Result<usize> {
+    pub fn ingest_mona_msp<P: AsRef<Path>>(
+        &mut self,
+        path: P,
+        max_records: usize,
+    ) -> io::Result<usize> {
         let file = File::open(path)?;
         let reader = BufReader::with_capacity(16 * 1024 * 1024, file);
 
@@ -378,7 +406,9 @@ impl StructureDatabase {
                 if !trimmed.is_empty() {
                     lines_chunk.push(trimmed);
 
-                    if lines_chunk.len() >= 10000 || (total_processed + lines_chunk.len()) >= max_records {
+                    if lines_chunk.len() >= 10000
+                        || (total_processed + lines_chunk.len()) >= max_records
+                    {
                         let parsed: Vec<DatabaseStructure> = lines_chunk
                             .par_iter()
                             .filter_map(|l| {
@@ -488,7 +518,12 @@ impl StructureDatabase {
 
         let smiles_idx = match smiles_col {
             Some(idx) => idx,
-            None => return Err(io::Error::new(io::ErrorKind::InvalidData, "No SMILES column found in CSV")),
+            None => {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "No SMILES column found in CSV",
+                ));
+            }
         };
 
         let mut lines_chunk = Vec::with_capacity(10000);
@@ -503,7 +538,9 @@ impl StructureDatabase {
                 if !trimmed.is_empty() {
                     lines_chunk.push(trimmed);
 
-                    if lines_chunk.len() >= 10000 || (total_processed + lines_chunk.len()) >= max_records {
+                    if lines_chunk.len() >= 10000
+                        || (total_processed + lines_chunk.len()) >= max_records
+                    {
                         let parsed: Vec<DatabaseStructure> = lines_chunk
                             .par_iter()
                             .filter_map(|l| {
@@ -914,7 +951,9 @@ mod tests {
 
         let zapotin_smiles = "COC1=C(C=C(C=C1)C2=CC(=O)C3=C(O2)C(=C(C=C3OC)OC)OC)OC";
         let formula = Formula::from_str("C19H18O6").unwrap();
-        let fp_bits = FingerprintDictionary::new().ground_truth_fingerprint(zapotin_smiles).unwrap();
+        let fp_bits = FingerprintDictionary::new()
+            .ground_truth_fingerprint(zapotin_smiles)
+            .unwrap();
         let fp = BinaryFingerprint::from_bits(fp_bits);
 
         db.insert(DatabaseStructure {
@@ -943,7 +982,9 @@ mod tests {
 
         let zapotin_smiles = "COC1=C(C=C(C=C1)C2=CC(=O)C3=C(O2)C(=C(C=C3OC)OC)OC)OC";
         let formula = Formula::from_str("C19H18O6").unwrap();
-        let fp_bits = FingerprintDictionary::new().ground_truth_fingerprint(zapotin_smiles).unwrap();
+        let fp_bits = FingerprintDictionary::new()
+            .ground_truth_fingerprint(zapotin_smiles)
+            .unwrap();
         let fp = BinaryFingerprint::from_bits(fp_bits);
 
         db.insert(DatabaseStructure {
@@ -958,9 +999,11 @@ mod tests {
 
         let tmp_path = std::env::temp_dir().join("test_db_roundtrip.oxdb");
         let tmp_path_str = tmp_path.to_str().expect("valid temp path");
-        db.save_to_file(tmp_path_str).expect("Failed to save database");
+        db.save_to_file(tmp_path_str)
+            .expect("Failed to save database");
 
-        let loaded = StructureDatabase::load_from_file(tmp_path_str).expect("Failed to load database");
+        let loaded =
+            StructureDatabase::load_from_file(tmp_path_str).expect("Failed to load database");
         assert_eq!(loaded.total_structures, 1);
         assert_eq!(loaded.scope, DatabaseScope::BioMetabolites);
 
@@ -968,8 +1011,14 @@ mod tests {
         assert_eq!(cands.len(), 1);
         assert_eq!(cands[0].name, "Zapotin");
         assert_eq!(cands[0].smiles, zapotin_smiles);
-        assert_eq!(cands[0].inchi_key.as_deref(), Some("CLXVBVLQKLQNRQ-UHFFFAOYSA-N"));
-        assert_eq!(cands[0].contexts, vec![SampleContext::Plant, SampleContext::AllBio]);
+        assert_eq!(
+            cands[0].inchi_key.as_deref(),
+            Some("CLXVBVLQKLQNRQ-UHFFFAOYSA-N")
+        );
+        assert_eq!(
+            cands[0].contexts,
+            vec![SampleContext::Plant, SampleContext::AllBio]
+        );
 
         let _ = std::fs::remove_file(&tmp_path);
     }

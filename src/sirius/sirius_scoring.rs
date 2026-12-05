@@ -60,10 +60,14 @@ fn parse_map(entries: &[(&str, f64)]) -> HashMap<Formula, f64> {
         .collect()
 }
 fn parse_set(entries: &[&str]) -> rustc_hash::FxHashSet<Formula> {
-    entries.iter().filter_map(|s| Formula::from_str(s).ok()).collect()
+    entries
+        .iter()
+        .filter_map(|s| Formula::from_str(s).ok())
+        .collect()
 }
 
-static COMMON_LOSSES: LazyLock<HashMap<Formula, f64>> = LazyLock::new(|| parse_map(t::COMMON_LOSSES));
+static COMMON_LOSSES: LazyLock<HashMap<Formula, f64>> =
+    LazyLock::new(|| parse_map(t::COMMON_LOSSES));
 static IMPLAUSIBLE: LazyLock<rustc_hash::FxHashSet<Formula>> =
     LazyLock::new(|| parse_set(t::IMPLAUSIBLE_LOSSES));
 static KNOWN_RADICALS: LazyLock<rustc_hash::FxHashSet<Formula>> =
@@ -93,7 +97,7 @@ fn erfc(x: f64) -> f64 {
                                 + tt * (-1.13520398
                                     + tt * (1.48851587
                                         + tt * (-0.82215223 + tt * 0.17087277)))))))))
-        .exp();
+            .exp();
     if x >= 0.0 { ans } else { 2.0 - ans }
 }
 
@@ -104,7 +108,11 @@ pub fn mass_deviation_score(delta_mass: f64, sd: f64) -> f64 {
         return 0.0;
     }
     let s = erfc(delta_mass.abs() / (sd * std::f64::consts::SQRT_2)).ln();
-    if !s.is_finite() || s < -100.0 { -100.0 } else { s }
+    if !s.is_finite() || s < -100.0 {
+        -100.0
+    } else {
+        s
+    }
 }
 
 fn doubled_rdbe(f: &Formula) -> f64 {
@@ -269,7 +277,10 @@ pub fn vertex_score(f: &Formula, mass: f64, mass_dev: f64, is_root: bool) -> f64
         // StrangeElementRootScorer: penalty per Na/K/Cl/Br if not CHNO.
         if !is_chno(f) {
             let strange = f.cl() + f.br();
-            s += strange as f64 * t::STRANGE_ROOT_PENALTY.abs().copysign(t::STRANGE_ROOT_PENALTY);
+            s += strange as f64
+                * t::STRANGE_ROOT_PENALTY
+                    .abs()
+                    .copysign(t::STRANGE_ROOT_PENALTY);
         }
         // ChemicalPriorScorer (trained linear SVM formula prior).
         s += super::sirius_svm::chemical_prior_score(f, mass);
@@ -312,7 +323,7 @@ const ISO_MIN_INTENSITY: f64 = 0.01;
 /// mass-defect extremes are ²H (+) and ³⁴S (−); Cl/Br sit inside that. Matches
 /// SIRIUS's default `FormulaConstraints` alphabet plus the common halogens.
 const ISO_WINDOW_ELEMENTS: [super::element::Element; 8] = {
-    use super::element::Element::{Br, Cl, C, H, N, O, P, S};
+    use super::element::Element::{Br, C, Cl, H, N, O, P, S};
     [C, H, N, O, P, S, Cl, Br]
 };
 
@@ -372,7 +383,10 @@ fn isotopic_mass_window(m0_mz: f64, peak_offset: usize) -> (f64, f64) {
     }
     let a = centre + min_diff;
     let b = centre + max_diff;
-    (a - MS1_ALLOWED_PPM * a * 1e-6, b + MS1_ALLOWED_PPM * b * 1e-6)
+    (
+        a - MS1_ALLOWED_PPM * a * 1e-6,
+        b + MS1_ALLOWED_PPM * b * 1e-6,
+    )
 }
 
 /// `IsotopePatternAnalysis.extractPattern`: anchor M0 on the most intense peak
@@ -427,7 +441,11 @@ fn pareto_k(median_noise: f64) -> f64 {
 /// noise peak is at least this intense. Zero density below `xmin`, so everything
 /// down there is indistinguishable from noise.
 fn pareto_sf(x: f64, k: f64) -> f64 {
-    if x < NOISE_PARETO_XMIN { 1.0 } else { (NOISE_PARETO_XMIN / x).powf(k) }
+    if x < NOISE_PARETO_XMIN {
+        1.0
+    } else {
+        (NOISE_PARETO_XMIN / x).powf(k)
+    }
 }
 
 /// `ClippedPeakIsNoiseScorer.score`: how much better than noise this peak's
@@ -471,7 +489,9 @@ pub fn isotope_score(
     // Theoretical pattern → ion m/z, normalised to M0 = 1, ≤ 10 peaks, trailing
     // peaks below the cutoff dropped (`patternGenerator.simulatePattern`).
     let theo_raw = super::scoring::calculate_isotope_distribution(formula, 9);
-    let Some(first) = theo_raw.first() else { return 0.0 };
+    let Some(first) = theo_raw.first() else {
+        return 0.0;
+    };
     if first.abundance <= 0.0 {
         return 0.0;
     }
@@ -566,7 +586,8 @@ pub fn isotope_score(
             let mi = meas[i].1.max(1e-4);
             let ti = theo[i].1;
             let delta = mi - ti;
-            let var = ISO_INT_ABS_ERR * ISO_INT_ABS_ERR + mi * mi * ISO_INT_REL_ERR * ISO_INT_REL_ERR;
+            let var =
+                ISO_INT_ABS_ERR * ISO_INT_ABS_ERR + mi * mi * ISO_INT_REL_ERR * ISO_INT_REL_ERR;
             let denom = 2.0 * std::f64::consts::PI * mi * ISO_INT_REL_ERR * ISO_INT_ABS_ERR;
             let peak_p = (-(delta * delta) / (2.0 * var)).exp() / denom;
             score += safe_ln(peak_p);
@@ -686,16 +707,25 @@ mod tests {
         for rel in [0.005, 0.01, 0.05, 0.1, 0.3, 0.6, 1.0] {
             let score = peak_is_noise_score(rel, 1.0, median);
             assert!(score.is_finite(), "score at {rel} is not finite");
-            assert!(score > previous, "score fell from {previous} to {score} at {rel}");
+            assert!(
+                score > previous,
+                "score fell from {previous} to {score} at {rel}"
+            );
             previous = score;
         }
         // The base peak's bonus is -ln(beta / (1 - sf(1) + beta)), ~11.5 here.
-        assert!((5.0..20.0).contains(&previous), "base-peak bonus {previous} out of range");
+        assert!(
+            (5.0..20.0).contains(&previous),
+            "base-peak bonus {previous} out of range"
+        );
 
         // Scored relative to the base peak, not in absolute terms.
         let a = peak_is_noise_score(0.05, 0.1, median);
         let b = peak_is_noise_score(0.5, 1.0, median);
-        assert!((a - b).abs() < 1e-12, "{a} != {b}: the score must scale with the base peak");
+        assert!(
+            (a - b).abs() < 1e-12,
+            "{a} != {b}: the score must scale with the base peak"
+        );
 
         // A median at or below xmin gives no usable shape, so the term is off.
         assert_eq!(peak_is_noise_score(1.0, 1.0, 0.002), 0.0);
@@ -706,7 +736,10 @@ mod tests {
         let add = super::super::adduct::Adduct::protonated();
         let f = Formula::from_str("C8H10N4O2").unwrap();
         assert_eq!(isotope_score(&f, &[], 195.0877, &add), 0.0);
-        let one = [Peak { mz: 195.0877, intensity: 1.0 }];
+        let one = [Peak {
+            mz: 195.0877,
+            intensity: 1.0,
+        }];
         assert_eq!(isotope_score(&f, &one, 195.0877, &add), 0.0);
     }
 }

@@ -13,11 +13,12 @@
 
 use oxidems_lib::feature_extraction::{FeatureFinder, FeatureFinderConfig, Ms1Run};
 use oxidems_lib::io::mzml::MzmlParser;
+use oxidems_lib::sirius::Adduct;
 use oxidems_lib::sirius::fingerprint::{FingerprintPredictor, StructureDatabase};
 use oxidems_lib::sirius::workflow::{
-    AdductSearchStrategy, AnnotationProfile, SiriusClusteringWorkflow, SiriusWorkflowConfig, WorkflowPreset,
+    AdductSearchStrategy, AnnotationProfile, SiriusClusteringWorkflow, SiriusWorkflowConfig,
+    WorkflowPreset,
 };
-use oxidems_lib::sirius::Adduct;
 use oxidems_lib::spectrum::{MassSpectralRecord, Peak};
 use oxidems_lib::workflow::MassTolerance;
 
@@ -68,13 +69,12 @@ struct AnnotatedFeatureResult {
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let Some(mzml_path) = args.get(1).map(|s| s.as_str()) else {
-        eprintln!("usage: annotate_features_with_sirius <input .mzML> [max features] [output .csv]");
+        eprintln!(
+            "usage: annotate_features_with_sirius <input .mzML> [max features] [output .csv]"
+        );
         std::process::exit(2)
     };
-    let max_annotate: usize = args
-        .get(2)
-        .and_then(|s| s.parse().ok())
-        .unwrap_or(25);
+    let max_annotate: usize = args.get(2).and_then(|s| s.parse().ok()).unwrap_or(25);
     let output_csv = args
         .get(3)
         .map(|s| s.as_str())
@@ -85,7 +85,10 @@ fn main() {
     println!("=========================================================================\n");
 
     println!("Input mzML File:    {}", mzml_path);
-    println!("Annotation Limit:   {} top MS2-linked features", max_annotate);
+    println!(
+        "Annotation Limit:   {} top MS2-linked features",
+        max_annotate
+    );
     println!("Output CSV:         {}\n", output_csv);
 
     let profile = match args.get(4).map(String::as_str).unwrap_or("fast-v1") {
@@ -95,8 +98,15 @@ fn main() {
     };
     let dgat_checkpoint = std::env::var("OXIDEMS_DGAT_CHECKPOINT").ok();
     let dgat_requests = std::sync::Mutex::new(Vec::<serde_json::Value>::new());
-    println!("Search profile: {} | fingerprint backend: {}", profile.name(),
-        if dgat_checkpoint.is_some() { "DGAT batch" } else { "Rust ResNet if available" });
+    println!(
+        "Search profile: {} | fingerprint backend: {}",
+        profile.name(),
+        if dgat_checkpoint.is_some() {
+            "DGAT batch"
+        } else {
+            "Rust ResNet if available"
+        }
+    );
 
     // 1. Ingest mzML file
     println!("Step 1: Parsing mzML spectra (MS1 survey + MS2 fragmentation)...");
@@ -111,9 +121,15 @@ fn main() {
     };
     let parse_duration = t_parse.elapsed();
 
-    let polarities: std::collections::HashSet<_> = records.iter().filter(|r| r.ms_level == 1)
-        .filter_map(|r| r.get_metadata("IONMODE")).collect();
-    assert!(polarities.len() <= 1, "Mixed-polarity MS1 runs must be split by polarity before feature finding");
+    let polarities: std::collections::HashSet<_> = records
+        .iter()
+        .filter(|r| r.ms_level == 1)
+        .filter_map(|r| r.get_metadata("IONMODE"))
+        .collect();
+    assert!(
+        polarities.len() <= 1,
+        "Mixed-polarity MS1 runs must be split by polarity before feature finding"
+    );
     let ms1_count = records.iter().filter(|r| r.ms_level == 1).count();
     let ms2_count = records.iter().filter(|r| r.ms_level == 2).count();
     println!(
@@ -150,14 +166,27 @@ fn main() {
     let finder = FeatureFinder::new(finder_config);
     let ms1_run = Ms1Run::from_records(&records);
     let mut feature_table = finder.find_features_from_run(&ms1_run);
-    let links = feature_table.link_ms2_records_with_tolerance(&records, finder.config.mass_tolerance);
-    let assignments: HashMap<_, _> = links.iter().map(|m| ((m.feature_id, m.scan_id), m)).collect();
+    let links =
+        feature_table.link_ms2_records_with_tolerance(&records, finder.config.mass_tolerance);
+    let assignments: HashMap<_, _> = links
+        .iter()
+        .map(|m| ((m.feature_id, m.scan_id), m))
+        .collect();
     let feature_index: HashMap<_, _> = feature_table.features.iter().map(|f| (f.id, f)).collect();
-    let purities: HashMap<_, _> = links.iter().map(|link| {
-        let purity = records_by_id.get(&link.scan_id).and_then(|r| isolation_purity(
-            &ms1_run, feature_index[&link.feature_id], r, finder.config.mass_tolerance));
-        ((link.feature_id, link.scan_id), purity)
-    }).collect();
+    let purities: HashMap<_, _> = links
+        .iter()
+        .map(|link| {
+            let purity = records_by_id.get(&link.scan_id).and_then(|r| {
+                isolation_purity(
+                    &ms1_run,
+                    feature_index[&link.feature_id],
+                    r,
+                    finder.config.mass_tolerance,
+                )
+            });
+            ((link.feature_id, link.scan_id), purity)
+        })
+        .collect();
     let ff_duration = t_ff.elapsed();
 
     let ms2_linked_features: Vec<&oxidems_lib::feature_extraction::Feature> = feature_table
@@ -202,7 +231,10 @@ fn main() {
             }
         }
     } else {
-        println!("  Rust ResNet inactive; DGAT batch backend: {}", dgat_checkpoint.is_some());
+        println!(
+            "  Rust ResNet inactive; DGAT batch backend: {}",
+            dgat_checkpoint.is_some()
+        );
         None
     };
 
@@ -236,14 +268,24 @@ fn main() {
             }
         }
     } else {
-        println!("  [Notice] BioMetabolites DB not found at {}. Proceeding with de novo formulas.", bio_db_path);
+        println!(
+            "  [Notice] BioMetabolites DB not found at {}. Proceeding with de novo formulas.",
+            bio_db_path
+        );
         None
     };
-    println!("  Engine initialized in {:.2} ms", t_models.elapsed().as_secs_f64() * 1000.0);
+    println!(
+        "  Engine initialized in {:.2} ms",
+        t_models.elapsed().as_secs_f64() * 1000.0
+    );
 
     // 5. Configure SIRIUS Workflow
     let workflow_config = SiriusWorkflowConfig {
-        adduct_search_strategy: if profile == AnnotationProfile::AccurateV1 { AdductSearchStrategy::AutoPositive } else { AdductSearchStrategy::TwoTierPositive },
+        adduct_search_strategy: if profile == AnnotationProfile::AccurateV1 {
+            AdductSearchStrategy::AutoPositive
+        } else {
+            AdductSearchStrategy::TwoTierPositive
+        },
         ..SiriusWorkflowConfig::for_profile(profile)
     };
 
@@ -258,7 +300,11 @@ fn main() {
     workflow = workflow.with_compound_classification(false);
     let mut negative = SiriusClusteringWorkflow::new(SiriusWorkflowConfig {
         enable_fingerprint_prediction: false,
-        adduct_search_strategy: if profile == AnnotationProfile::AccurateV1 { AdductSearchStrategy::AutoNegative } else { AdductSearchStrategy::TwoTierNegative },
+        adduct_search_strategy: if profile == AnnotationProfile::AccurateV1 {
+            AdductSearchStrategy::AutoNegative
+        } else {
+            AdductSearchStrategy::TwoTierNegative
+        },
         ..workflow.config.clone()
     });
     if let Some(ref p) = workflow.fingerprint_predictor {
@@ -426,23 +472,46 @@ fn main() {
         let prediction_path = format!("{output_csv}.structures.jsonl");
         let mut requests = dgat_requests.into_inner().unwrap();
         requests.sort_by_key(|r| r["id"].as_u64().unwrap());
-        let mut out = BufWriter::new(File::create(&request_path).expect("create inference requests"));
-        for request in requests { writeln!(out, "{request}").unwrap(); }
+        let mut out =
+            BufWriter::new(File::create(&request_path).expect("create inference requests"));
+        for request in requests {
+            writeln!(out, "{request}").unwrap();
+        }
         out.flush().unwrap();
-        let python = std::env::var("OXIDEMS_PYTHON").unwrap_or_else(|_| ".venv-ml/bin/python".into());
+        let python =
+            std::env::var("OXIDEMS_PYTHON").unwrap_or_else(|_| ".venv-ml/bin/python".into());
         let mut command = std::process::Command::new(python);
         // The DGAT inference script is not part of this repository.
         let script = std::env::var("OXIDEMS_DGAT_SCRIPT")
             .expect("set OXIDEMS_DGAT_SCRIPT to the DGAT predict_graphs.py script");
         command.arg(script);
-        if let Ok(data) = std::env::var("OXIDEMS_DGAT_DATA") { command.args(["--data", &data]); }
+        if let Ok(data) = std::env::var("OXIDEMS_DGAT_DATA") {
+            command.args(["--data", &data]);
+        }
         let status = command
-            .args(["--checkpoint", checkpoint,
-                   "--input", &request_path, "--output", &prediction_path])
-            .env("OXFP_VOCAB", std::env::var("OXFP_VOCAB").expect("set OXFP_VOCAB to the fingerprint vocabulary JSON"))
-            .env("OXFP_RDK_BITS", std::env::var("OXFP_RDK_BITS").unwrap_or_else(|_| "4096".into()))
-            .status().expect("start DGAT batch inference");
-        assert!(status.success(), "DGAT inference failed; no successful annotated CSV will be exported");
+            .args([
+                "--checkpoint",
+                checkpoint,
+                "--input",
+                &request_path,
+                "--output",
+                &prediction_path,
+            ])
+            .env(
+                "OXFP_VOCAB",
+                std::env::var("OXFP_VOCAB")
+                    .expect("set OXFP_VOCAB to the fingerprint vocabulary JSON"),
+            )
+            .env(
+                "OXFP_RDK_BITS",
+                std::env::var("OXFP_RDK_BITS").unwrap_or_else(|_| "4096".into()),
+            )
+            .status()
+            .expect("start DGAT batch inference");
+        assert!(
+            status.success(),
+            "DGAT inference failed; no successful annotated CSV will be exported"
+        );
         for line in std::fs::read_to_string(&prediction_path).unwrap().lines() {
             let prediction: serde_json::Value = serde_json::from_str(line).unwrap();
             let id = prediction["id"].as_u64().unwrap() as usize;
@@ -451,7 +520,9 @@ fn main() {
                     result.top_structure_name = top["name"].as_str().map(str::to_owned);
                     result.top_structure_smiles = top["smiles"].as_str().map(str::to_owned);
                     result.top_structure_inchikey = top["inchi_key"].as_str().map(str::to_owned);
-                    if prediction["score_kind"] == "mod_platt" { result.mod_platt_score = top["score"].as_f64(); }
+                    if prediction["score_kind"] == "mod_platt" {
+                        result.mod_platt_score = top["score"].as_f64();
+                    }
                 }
             }
         }
@@ -463,7 +534,11 @@ fn main() {
         "alphabet": "CHNOPS+ClBr", "exact_shortlist": workflow.tree_builder.config().exact_top_n,
         "fingerprint_checkpoint": dgat_checkpoint.as_deref().unwrap_or(fp_model_path),
         "ambiguous_links": links.iter().filter(|m| m.ambiguous).count(), "links": links});
-    std::fs::write(format!("{output_csv}.manifest.json"), serde_json::to_vec_pretty(&manifest).unwrap()).unwrap();
+    std::fs::write(
+        format!("{output_csv}.manifest.json"),
+        serde_json::to_vec_pretty(&manifest).unwrap(),
+    )
+    .unwrap();
 
     let annotate_duration = t_annotate.elapsed();
     let successful_annotations = annotated_results
@@ -480,14 +555,32 @@ fn main() {
     );
 
     // 7. Display Summary Results Table
-    println!("\n=================================================================================================================================");
-    println!("                                                ANNOTATED METABOLOMICS FEATURES                                                  ");
-    println!("=================================================================================================================================");
+    println!(
+        "\n================================================================================================================================="
+    );
+    println!(
+        "                                                ANNOTATED METABOLOMICS FEATURES                                                  "
+    );
+    println!(
+        "================================================================================================================================="
+    );
     println!(
         "{:<4} | {:<7} | {:<9} | {:<7} | {:<12} | {:<8} | {:<5} | {:<6} | {:<20} | {:<24} | {:<5}",
-        "ID", "RT (s)", "m/z", "Area", "Formula", "Adduct", "ppm", "Score", "Compound Class", "Top Structure Match", "Tanim"
+        "ID",
+        "RT (s)",
+        "m/z",
+        "Area",
+        "Formula",
+        "Adduct",
+        "ppm",
+        "Score",
+        "Compound Class",
+        "Top Structure Match",
+        "Tanim"
     );
-    println!("---------------------------------------------------------------------------------------------------------------------------------");
+    println!(
+        "---------------------------------------------------------------------------------------------------------------------------------"
+    );
 
     for res in &annotated_results {
         let formula_str = res.top_formula.as_deref().unwrap_or("Unassigned");
@@ -536,7 +629,9 @@ fn main() {
             tanim_str
         );
     }
-    println!("=================================================================================================================================\n");
+    println!(
+        "=================================================================================================================================\n"
+    );
 
     // 8. Detailed View for Top 3 Confident Features
     println!("Detailed candidate annotations:");
@@ -588,8 +683,12 @@ fn main() {
         println!(
             "    Structure:      {} (Tanimoto: {}, ModPlatt: {})",
             res.top_structure_name.as_deref().unwrap_or("N/A"),
-            res.tanimoto_similarity.map(|v| format!("{v:.2}")).unwrap_or_else(|| "N/A".into()),
-            res.mod_platt_score.map(|v| format!("{v:.2}")).unwrap_or_else(|| "N/A".into())
+            res.tanimoto_similarity
+                .map(|v| format!("{v:.2}"))
+                .unwrap_or_else(|| "N/A".into()),
+            res.mod_platt_score
+                .map(|v| format!("{v:.2}"))
+                .unwrap_or_else(|| "N/A".into())
         );
         if let Some(ref ik) = res.top_structure_inchikey {
             println!("    InChIKey:       {}", ik);
@@ -607,30 +706,50 @@ fn main() {
 
 /// MS1 intensity fraction attributable to this feature inside the measured isolation window.
 /// Missing window metadata produces None, not an assumed purity of 100%.
-fn isolation_purity(run: &Ms1Run, feat: &oxidems_lib::feature_extraction::Feature,
-                    record: &MassSpectralRecord, tolerance: MassTolerance) -> Option<f32> {
+fn isolation_purity(
+    run: &Ms1Run,
+    feat: &oxidems_lib::feature_extraction::Feature,
+    record: &MassSpectralRecord,
+    tolerance: MassTolerance,
+) -> Option<f32> {
     let center: f64 = record.get_metadata("ISOLATION_TARGET")?.parse().ok()?;
     let lower: f64 = record.get_metadata("ISOLATION_LOWER")?.parse().ok()?;
     let upper: f64 = record.get_metadata("ISOLATION_UPPER")?.parse().ok()?;
     let rt: f32 = record.get_metadata("RTINSECONDS")?.parse().ok()?;
-    if lower < 0.0 || upper < 0.0 || run.num_scans() == 0 { return None; }
+    if lower < 0.0 || upper < 0.0 || run.num_scans() == 0 {
+        return None;
+    }
     let pos = run.scan_rts.partition_point(|&r| r <= rt);
-    let scan = [pos.saturating_sub(1), pos.min(run.num_scans()-1)].into_iter()
-        .min_by(|&a, &b| (run.scan_rts[a]-rt).abs().total_cmp(&(run.scan_rts[b]-rt).abs()))?;
+    let scan = [pos.saturating_sub(1), pos.min(run.num_scans() - 1)]
+        .into_iter()
+        .min_by(|&a, &b| {
+            (run.scan_rts[a] - rt)
+                .abs()
+                .total_cmp(&(run.scan_rts[b] - rt).abs())
+        })?;
     let (mzs, ints) = run.scan_peaks(scan);
-    let lo = mzs.partition_point(|&m| m < center-lower);
-    let hi = mzs.partition_point(|&m| m <= center+upper);
-    let mut total = 0.0; let mut assigned = 0.0;
+    let lo = mzs.partition_point(|&m| m < center - lower);
+    let hi = mzs.partition_point(|&m| m <= center + upper);
+    let mut total = 0.0;
+    let mut assigned = 0.0;
     for i in lo..hi {
-        if !ints[i].is_finite() || ints[i] <= 0.0 { continue; }
+        if !ints[i].is_finite() || ints[i] <= 0.0 {
+            continue;
+        }
         total += ints[i];
         let z = feat.charge.unsigned_abs().max(1) as f64;
         if (0..feat.isotope_count.max(1)).any(|k| {
-            let target = feat.monoisotopic_mz + k as f64 * 1.003355/z;
-            (mzs[i]-target).abs() <= tolerance.tolerance_at(target)
-        }) { assigned += ints[i]; }
+            let target = feat.monoisotopic_mz + k as f64 * 1.003355 / z;
+            (mzs[i] - target).abs() <= tolerance.tolerance_at(target)
+        }) {
+            assigned += ints[i];
+        }
     }
-    if total > 0.0 { Some((assigned/total).clamp(0.0, 1.0)) } else { None }
+    if total > 0.0 {
+        Some((assigned / total).clamp(0.0, 1.0))
+    } else {
+        None
+    }
 }
 
 /// Extracts survey-scan isotopic envelope around a given precursor m/z and apex retention time.
@@ -642,11 +761,18 @@ fn extract_survey_isotope_envelope(
     rt_bounds: (f32, f32),
     tolerance: MassTolerance,
 ) -> Vec<Peak> {
-    if run.scan_rts.is_empty() { return Vec::new(); }
+    if run.scan_rts.is_empty() {
+        return Vec::new();
+    }
     let pos = run.scan_rts.partition_point(|&scan_rt| scan_rt <= rt);
     let mut scans: Vec<_> = (pos.saturating_sub(2)..(pos + 2).min(run.num_scans()))
-        .filter(|&i| run.scan_rts[i] >= rt_bounds.0 && run.scan_rts[i] <= rt_bounds.1).collect();
-    scans.sort_by(|&a, &b| (run.scan_rts[a] - rt).abs().total_cmp(&(run.scan_rts[b] - rt).abs()));
+        .filter(|&i| run.scan_rts[i] >= rt_bounds.0 && run.scan_rts[i] <= rt_bounds.1)
+        .collect();
+    scans.sort_by(|&a, &b| {
+        (run.scan_rts[a] - rt)
+            .abs()
+            .total_cmp(&(run.scan_rts[b] - rt).abs())
+    });
     scans.truncate(3);
     let z = charge.unsigned_abs().max(1) as f64;
     let tol = tolerance.tolerance_at(precursor_mz);
@@ -655,19 +781,31 @@ fn extract_survey_isotope_envelope(
         let (mzs, ints) = run.scan_peaks(scan);
         let lo = mzs.partition_point(|&m| m < precursor_mz - tol);
         let hi = mzs.partition_point(|&m| m <= precursor_mz + tol);
-        let anchor = (lo..hi).filter(|&i| ints[i] > 0.0)
-            .min_by(|&a, &b| (mzs[a] - precursor_mz).abs().total_cmp(&(mzs[b] - precursor_mz).abs()));
-        let Some(anchor) = anchor else { continue; };
+        let anchor = (lo..hi).filter(|&i| ints[i] > 0.0).min_by(|&a, &b| {
+            (mzs[a] - precursor_mz)
+                .abs()
+                .total_cmp(&(mzs[b] - precursor_mz).abs())
+        });
+        let Some(anchor) = anchor else {
+            continue;
+        };
         // Retain fine isotope structure (including Cl/Br), rather than searching
         // exclusively at multiples of 13C spacing. The scorer matches the peaks.
         let end = mzs.partition_point(|&m| m <= mzs[anchor] + 4.1 / z);
         for i in anchor..end {
-            if ints[i] <= 0.0 { continue; }
-            if let Some(p) = envelope.iter_mut().find(|p| (p.mz - mzs[i]).abs() <= tolerance.tolerance_at(mzs[i])) {
+            if ints[i] <= 0.0 {
+                continue;
+            }
+            if let Some(p) = envelope
+                .iter_mut()
+                .find(|p| (p.mz - mzs[i]).abs() <= tolerance.tolerance_at(mzs[i]))
+            {
                 let total = p.intensity + ints[i];
                 p.mz = (p.mz * p.intensity as f64 + mzs[i] * ints[i] as f64) / total as f64;
                 p.intensity = total;
-            } else { envelope.push(Peak::new(mzs[i], ints[i])); }
+            } else {
+                envelope.push(Peak::new(mzs[i], ints[i]));
+            }
         }
     }
     envelope.sort_by(|a, b| a.mz.total_cmp(&b.mz));
@@ -703,13 +841,27 @@ fn export_to_csv(path: &str, results: &[AnnotatedFeatureResult]) -> io::Result<(
             r.linked_ms2_count,
             escape_csv(r.top_formula.as_deref().unwrap_or("")),
             escape_csv(r.adduct.as_deref().unwrap_or("")),
-            r.exact_mass.map(|v| format!("{:.6}", v)).unwrap_or_default(),
-            r.mass_error_ppm.map(|v| format!("{:.2}", v)).unwrap_or_default(),
-            r.total_score.map(|v| format!("{:.2}", v)).unwrap_or_default(),
-            r.tree_score.map(|v| format!("{:.2}", v)).unwrap_or_default(),
-            r.isotope_score.map(|v| format!("{:.2}", v)).unwrap_or_default(),
-            r.prior_score.map(|v| format!("{:.2}", v)).unwrap_or_default(),
-            r.explained_intensity.map(|v| format!("{:.3}", v)).unwrap_or_default(),
+            r.exact_mass
+                .map(|v| format!("{:.6}", v))
+                .unwrap_or_default(),
+            r.mass_error_ppm
+                .map(|v| format!("{:.2}", v))
+                .unwrap_or_default(),
+            r.total_score
+                .map(|v| format!("{:.2}", v))
+                .unwrap_or_default(),
+            r.tree_score
+                .map(|v| format!("{:.2}", v))
+                .unwrap_or_default(),
+            r.isotope_score
+                .map(|v| format!("{:.2}", v))
+                .unwrap_or_default(),
+            r.prior_score
+                .map(|v| format!("{:.2}", v))
+                .unwrap_or_default(),
+            r.explained_intensity
+                .map(|v| format!("{:.3}", v))
+                .unwrap_or_default(),
             r.tree_nodes.map(|v| v.to_string()).unwrap_or_default(),
             escape_csv(r.canopus_superclass.as_deref().unwrap_or("")),
             escape_csv(r.canopus_class.as_deref().unwrap_or("")),
@@ -717,9 +869,15 @@ fn export_to_csv(path: &str, results: &[AnnotatedFeatureResult]) -> io::Result<(
             escape_csv(r.top_structure_name.as_deref().unwrap_or("")),
             escape_csv(r.top_structure_inchikey.as_deref().unwrap_or("")),
             escape_csv(r.top_structure_smiles.as_deref().unwrap_or("")),
-            r.tanimoto_similarity.map(|v| format!("{:.3}", v)).unwrap_or_default(),
-            r.mod_platt_score.map(|v| format!("{:.2}", v)).unwrap_or_default(),
-            r.isolation_purity.map(|v| format!("{:.4}", v)).unwrap_or_default(),
+            r.tanimoto_similarity
+                .map(|v| format!("{:.3}", v))
+                .unwrap_or_default(),
+            r.mod_platt_score
+                .map(|v| format!("{:.2}", v))
+                .unwrap_or_default(),
+            r.isolation_purity
+                .map(|v| format!("{:.4}", v))
+                .unwrap_or_default(),
         )?;
     }
 

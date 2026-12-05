@@ -176,7 +176,14 @@ impl<'a> BucketIndex<'a> {
         {
             let (centroids, assignments) =
                 train_emeans(bucket_data, dim, n_list, n_vectors, epochs, par);
-            return Self::from_assignments(bucket_data, dim, n_list, n_probe, centroids, assignments);
+            return Self::from_assignments(
+                bucket_data,
+                dim,
+                n_list,
+                n_probe,
+                centroids,
+                assignments,
+            );
         }
 
         // Lloyd: k-means++ seeding, then 10 full-batch iterations.
@@ -196,31 +203,31 @@ impl<'a> BucketIndex<'a> {
         // arithmetic.
         let num_chunks = rayon::current_num_threads().max(1);
         let chunk_size = n_vectors.div_ceil(num_chunks).max(1);
-        let mut local_centroid_buffers: Vec<Vec<f32>> =
-            (0..num_chunks).map(|_| vec![0.0f32; n_list * dim]).collect();
+        let mut local_centroid_buffers: Vec<Vec<f32>> = (0..num_chunks)
+            .map(|_| vec![0.0f32; n_list * dim])
+            .collect();
         let mut local_count_buffers: Vec<Vec<f32>> =
             (0..num_chunks).map(|_| vec![0.0f32; n_list]).collect();
         let mut counts = vec![0.0f32; n_list];
 
         for _iter in 0..10 {
+            // 1. Calculate the number of rows in bucket_data (m)
+            let m = bucket_data.len() / dim;
 
-// 1. Calculate the number of rows in bucket_data (m)
-let m = bucket_data.len() / dim;
+            // 2. Create safe row-major matrix views
+            let a_mat = faer::MatRef::from_row_major_slice(&bucket_data, m, dim);
+            let b_mat = faer::MatRef::from_row_major_slice(&centroids, n_list, dim);
+            let c_mat = faer::MatMut::from_row_major_slice_mut(&mut scores_buffer, m, n_list);
 
-// 2. Create safe row-major matrix views
-let a_mat = faer::MatRef::from_row_major_slice(&bucket_data, m, dim);
-let b_mat = faer::MatRef::from_row_major_slice(&centroids, n_list, dim);
-let c_mat = faer::MatMut::from_row_major_slice_mut(&mut scores_buffer, m, n_list);
-
-// 3. Perform the matrix multiplication (Scores = BucketData * Centroids^T)
-faer::linalg::matmul::matmul(
-    c_mat,
-    faer::Accum::Replace,  // Overwrite C entirely (equivalent to beta = 0.0)
-    a_mat,                 // A (lhs: bucket data)
-    b_mat.transpose(),     // B^T (rhs: centroids, transposed)
-    1.0,                   // alpha = 1.0
-    par,
-);
+            // 3. Perform the matrix multiplication (Scores = BucketData * Centroids^T)
+            faer::linalg::matmul::matmul(
+                c_mat,
+                faer::Accum::Replace, // Overwrite C entirely (equivalent to beta = 0.0)
+                a_mat,                // A (lhs: bucket data)
+                b_mat.transpose(),    // B^T (rhs: centroids, transposed)
+                1.0,                  // alpha = 1.0
+                par,
+            );
             // 2. Argmax: Find best centroid for each vector.
             // Each row is independent (reads its own slice of scores_buffer,
             // writes only its own assignments[i]), so this parallelizes with
@@ -386,28 +393,28 @@ faer::linalg::matmul::matmul(
         // 1. AVOID ZEROING MEMORY: sgemm (beta = 0.0) overwrites everything.
         let mut routing_scores = Vec::with_capacity(total_routing_elements);
 
-
-            // Safety: We immediately pass this to SGEMM which initializes all elements.
+        // Safety: We immediately pass this to SGEMM which initializes all elements.
         unsafe {
             routing_scores.set_len(total_routing_elements);
         }
 
-// 1. Create safe row-major matrix views. Only the query rows are routed --
-// the rest of the index is candidates, never a search origin here.
-let query_slice = &self.bucket_data[query_start * self.dim..query_end * self.dim];
-let a_mat = faer::MatRef::from_row_major_slice(query_slice, n_queries, self.dim);
-let b_mat = faer::MatRef::from_row_major_slice(&self.centroids, self.n_list, self.dim);
-let c_mat = faer::MatMut::from_row_major_slice_mut(&mut routing_scores, n_queries, self.n_list);
+        // 1. Create safe row-major matrix views. Only the query rows are routed --
+        // the rest of the index is candidates, never a search origin here.
+        let query_slice = &self.bucket_data[query_start * self.dim..query_end * self.dim];
+        let a_mat = faer::MatRef::from_row_major_slice(query_slice, n_queries, self.dim);
+        let b_mat = faer::MatRef::from_row_major_slice(&self.centroids, self.n_list, self.dim);
+        let c_mat =
+            faer::MatMut::from_row_major_slice_mut(&mut routing_scores, n_queries, self.n_list);
 
-// 2. Perform the matrix multiplication (Scores = BucketData * Centroids^T)
-faer::linalg::matmul::matmul(
-    c_mat,
-    faer::Accum::Replace,  // beta = 0.0
-    a_mat,                 // A
-    b_mat.transpose(),     // B^T
-    1.0,                   // alpha = 1.0
-    par,
-);
+        // 2. Perform the matrix multiplication (Scores = BucketData * Centroids^T)
+        faer::linalg::matmul::matmul(
+            c_mat,
+            faer::Accum::Replace, // beta = 0.0
+            a_mat,                // A
+            b_mat.transpose(),    // B^T
+            1.0,                  // alpha = 1.0
+            par,
+        );
 
         // 2. PARALLELIZE WITH RAYON (while preserving allocation hoisting)
         // We chunk the queries so we only allocate the hot-loop buffers a few times per CPU core.
@@ -478,7 +485,9 @@ faer::linalg::matmul::matmul(
                             // a small bucket, or k > n_vectors), the heap fills up with
                             // whatever ranks highest regardless of absolute score, silently
                             // emitting edges below the caller's requested similarity.
-                            if score >= min_similarity && (score > current_min_score || top_k_heap.len() < k) {
+                            if score >= min_similarity
+                                && (score > current_min_score || top_k_heap.len() < k)
+                            {
                                 if top_k_heap.len() < k {
                                     top_k_heap.push(Hit {
                                         id: target_id,
@@ -592,14 +601,21 @@ fn train_emeans(
     const SPLIT_DELTA: f32 = 1.0 / 128.0;
     const SCHEDULE_FLOOR: f32 = 0.1;
 
-    let epochs = if epochs.is_finite() { epochs.clamp(1.0, 64.0) } else { 1.0 };
+    let epochs = if epochs.is_finite() {
+        epochs.clamp(1.0, 64.0)
+    } else {
+        1.0
+    };
     let (batch, alpha0) = emeans_batch_and_step(n, k, epochs);
     let mut rng = StdRng::seed_from_u64(bucket_seed(data, k, n));
 
     // Random-sample start: k-means++ costs about one Lloyd iteration in
     // sequential picks and the paper finds it buys nothing here.
     let mut centroids = vec![0.0f32; k * dim];
-    for (slot, idx) in rand::seq::index::sample(&mut rng, n, k).into_iter().enumerate() {
+    for (slot, idx) in rand::seq::index::sample(&mut rng, n, k)
+        .into_iter()
+        .enumerate()
+    {
         centroids[slot * dim..(slot + 1) * dim].copy_from_slice(&data[idx * dim..(idx + 1) * dim]);
     }
     let mut counts = vec![1e-10f32; k];
@@ -639,7 +655,9 @@ fn train_emeans(
             let progress = step as f32 / total_steps as f32;
             let alpha = alpha0
                 * (SCHEDULE_FLOOR
-                    + (1.0 - SCHEDULE_FLOOR) * 0.5 * (1.0 + (std::f32::consts::PI * progress).cos()));
+                    + (1.0 - SCHEDULE_FLOOR)
+                        * 0.5
+                        * (1.0 + (std::f32::consts::PI * progress).cos()));
             step += 1;
 
             batch_data[..m * dim]
@@ -690,7 +708,11 @@ fn train_emeans(
             sums.par_chunks_exact_mut(dim)
                 .zip(centroids.par_chunks_exact_mut(dim))
                 .zip(counts.par_iter_mut())
-                .zip(final_sums.par_chunks_exact_mut(dim).zip(final_counts.par_iter_mut()))
+                .zip(
+                    final_sums
+                        .par_chunks_exact_mut(dim)
+                        .zip(final_counts.par_iter_mut()),
+                )
                 .enumerate()
                 .for_each_init(
                     || vec![0.0f32; dim],
@@ -1405,15 +1427,8 @@ mod windowed_mass_edges_tests {
         );
         // Forces the fallback for every block (window spans all 40 points,
         // which exceeds a threshold of 1).
-        let via_ivf = windowed_mass_edges(
-            &bucket_data,
-            dim,
-            &neutral_masses,
-            tolerance,
-            epsilon,
-            8,
-            1,
-        );
+        let via_ivf =
+            windowed_mass_edges(&bucket_data, dim, &neutral_masses, tolerance, epsilon, 8, 1);
 
         assert!(
             !direct.is_empty(),
@@ -1428,10 +1443,7 @@ mod windowed_mass_edges_tests {
         // No cross-group edges either way -- the two clusters are ~orthogonal.
         for edge in &via_ivf {
             let same_group = (edge.source_id < 20) == (edge.target_id < 20);
-            assert!(
-                same_group,
-                "unexpected cross-cluster edge: {edge:?}"
-            );
+            assert!(same_group, "unexpected cross-cluster edge: {edge:?}");
         }
     }
 
@@ -1481,7 +1493,10 @@ mod windowed_mass_edges_tests {
         }
         let recall = |index: &BucketIndex| {
             let found = edge_set(&index.extract_edges(k, epsilon));
-            assert!(found.is_subset(&truth), "index returned an edge below the threshold");
+            assert!(
+                found.is_subset(&truth),
+                "index returned an edge below the threshold"
+            );
             found.len() as f64 / truth.len() as f64
         };
         let lloyd = BucketIndex::build_with(&data, dim, faer::Par::Seq, IvfTraining::Lloyd);
@@ -1497,7 +1512,12 @@ mod windowed_mass_edges_tests {
     fn emeans_is_deterministic() {
         let (data, _) = random_dataset(3000, 5, 0.01);
         let build = || {
-            BucketIndex::build_with(&data, 4, faer::Par::Seq, IvfTraining::EMeans { epochs: 2.0 })
+            BucketIndex::build_with(
+                &data,
+                4,
+                faer::Par::Seq,
+                IvfTraining::EMeans { epochs: 2.0 },
+            )
         };
         let (a, b) = (build(), build());
         assert_eq!(a.centroids, b.centroids);
@@ -1513,7 +1533,10 @@ mod windowed_mass_edges_tests {
             let (bucket_data, neutral_masses) = random_dataset(600, seed, 0.02);
             let expected =
                 brute_force_edge_set(&bucket_data, dim, &neutral_masses, tolerance, epsilon);
-            assert!(!expected.is_empty(), "seed {seed}: reference found no edges");
+            assert!(
+                !expected.is_empty(),
+                "seed {seed}: reference found no edges"
+            );
             for block_size in [1, 2, 7, 64, 512, 4096] {
                 let actual = edge_set(&windowed_mass_edges(
                     &bucket_data,
@@ -1541,7 +1564,10 @@ mod windowed_mass_edges_tests {
             let (bucket_data, neutral_masses) = random_dataset(600, seed, 2.0);
             let expected =
                 brute_force_edge_set(&bucket_data, dim, &neutral_masses, tolerance, epsilon);
-            assert!(!expected.is_empty(), "seed {seed}: reference found no edges");
+            assert!(
+                !expected.is_empty(),
+                "seed {seed}: reference found no edges"
+            );
             for block_size in [1, 2, 7, 64, 512, 4096] {
                 let actual = edge_set(&windowed_mass_edges(
                     &bucket_data,
@@ -1588,7 +1614,10 @@ mod windowed_mass_edges_tests {
                 block_size,
                 usize::MAX,
             ));
-            assert_eq!(actual, reference, "block_size {block_size} changed the edges");
+            assert_eq!(
+                actual, reference,
+                "block_size {block_size} changed the edges"
+            );
         }
     }
 
@@ -1615,7 +1644,10 @@ mod windowed_mass_edges_tests {
                 edge.source_id < edge.target_id,
                 "non-forward edge: {edge:?}"
             );
-            assert!(seen.insert((edge.source_id, edge.target_id)), "duplicate edge: {edge:?}");
+            assert!(
+                seen.insert((edge.source_id, edge.target_id)),
+                "duplicate edge: {edge:?}"
+            );
         }
     }
 
@@ -1654,7 +1686,10 @@ mod windowed_mass_edges_tests {
             assert_eq!(boundaries.last().copied(), Some(n), "n = {n}");
             for w in boundaries.windows(2) {
                 assert!(w[1] > w[0], "empty or backwards block in {boundaries:?}");
-                assert!(w[1] - w[0] <= 64, "block over the row cap in {boundaries:?}");
+                assert!(
+                    w[1] - w[0] <= 64,
+                    "block over the row cap in {boundaries:?}"
+                );
             }
         }
     }
@@ -1674,7 +1709,9 @@ mod windowed_mass_edges_tests {
         let dim = 4;
         // Identical vectors: similarity is 1.0 for every pair, so the mass
         // window alone decides the edges.
-        let bucket_data = vec![1.0f32, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0];
+        let bucket_data = vec![
+            1.0f32, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0,
+        ];
         // 10% tolerance. Row 1 (the last row of a 2-row block) reaches row 2:
         // gap 105.0 <= max_gap_at(1105.0) = 110.5. Bounding the window by
         // max_gap_at(1000.0) = 100.0 instead stops one row short.

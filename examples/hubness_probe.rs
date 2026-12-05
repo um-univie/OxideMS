@@ -27,7 +27,6 @@ use rayon::prelude::*;
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader};
 
-
 /// (source file, scan) -> peptide with I/L merged, from USIs of the form
 /// `mzspec:<pxd>:<file>:scan:<n>`.
 fn load_ground_truth(path: &str) -> HashMap<(String, usize), String> {
@@ -40,7 +39,10 @@ fn load_ground_truth(path: &str) -> HashMap<(String, usize), String> {
             let mut parts = line.splitn(3, ',');
             let usi: Vec<&str> = parts.next()?.split(':').collect();
             let peptide = parts.next()?.replace('I', "L");
-            Some(((usi.get(2)?.to_string(), usi.get(4)?.parse().ok()?), peptide))
+            Some((
+                (usi.get(2)?.to_string(), usi.get(4)?.parse().ok()?),
+                peptide,
+            ))
         })
         .collect()
 }
@@ -182,9 +184,15 @@ fn skewness(values: &[f64]) -> f64 {
 
 fn main() {
     let mut args = std::env::args().skip(1);
-    let dir = args.next().unwrap_or_else(|| "tests/PXD000561_pilot".to_string());
-    let truth_path = args.next().unwrap_or_else(|| format!("{dir}/overall_spectrum_annotations.csv"));
-    let floor: f32 = args.next().map_or(0.3, |a| a.parse().expect("cosine floor"));
+    let dir = args
+        .next()
+        .unwrap_or_else(|| "tests/PXD000561_pilot".to_string());
+    let truth_path = args
+        .next()
+        .unwrap_or_else(|| format!("{dir}/overall_spectrum_annotations.csv"));
+    let floor: f32 = args
+        .next()
+        .map_or(0.3, |a| a.parse().expect("cosine floor"));
     let out_path = args.next();
     let truth = load_ground_truth(&truth_path);
 
@@ -198,7 +206,9 @@ fn main() {
     let mut order: Vec<usize> = (0..experiment.spectra.len()).collect();
     order.sort_by(|&a, &b| {
         let (sa, sb) = (&experiment.spectra[a], &experiment.spectra[b]);
-        (sa.charge(), sa.get_neutral_mass()).partial_cmp(&(sb.charge(), sb.get_neutral_mass())).unwrap()
+        (sa.charge(), sa.get_neutral_mass())
+            .partial_cmp(&(sb.charge(), sb.get_neutral_mass()))
+            .unwrap()
     });
     let n = order.len();
     let mut peptide_ids: HashMap<&String, u32> = HashMap::new();
@@ -206,7 +216,10 @@ fn main() {
         .iter()
         .map(|&s| {
             let meta = &experiment.metadata[experiment.spectra[s].id as usize];
-            let key = (experiment.file_names[meta.file_index].clone(), meta.scan_number.unwrap_or(usize::MAX));
+            let key = (
+                experiment.file_names[meta.file_index].clone(),
+                meta.scan_number.unwrap_or(usize::MAX),
+            );
             match truth.get(&key) {
                 Some(peptide) => {
                     let next = peptide_ids.len() as u32;
@@ -224,17 +237,24 @@ fn main() {
 
     let mut vectors = vec![0.0f32; n * dim];
     let hasher = &experiment.engine.hasher;
-    vectors.par_chunks_exact_mut(dim).zip(order.par_iter()).for_each(|(buf, &s)| {
-        hasher.into_vector_native(experiment.spectra[s].spectrum.peaks.as_slice(), true, buf);
-    });
+    vectors
+        .par_chunks_exact_mut(dim)
+        .zip(order.par_iter())
+        .for_each(|(buf, &s)| {
+            hasher.into_vector_native(experiment.spectra[s].spectrum.peaks.as_slice(), true, buf);
+        });
 
     let mut edges: Vec<(u32, u32, f32)> = Vec::new();
     let mut start = 0;
     while start < n {
         let charge = experiment.spectra[order[start]].charge();
-        let end = (start..n).find(|&i| experiment.spectra[order[i]].charge() != charge).unwrap_or(n);
-        let masses: Vec<f64> =
-            order[start..end].iter().map(|&s| experiment.spectra[s].get_neutral_mass()).collect();
+        let end = (start..n)
+            .find(|&i| experiment.spectra[order[i]].charge() != charge)
+            .unwrap_or(n);
+        let masses: Vec<f64> = order[start..end]
+            .iter()
+            .map(|&s| experiment.spectra[s].get_neutral_mass())
+            .collect();
         let found = windowed_mass_edges(
             &vectors[start * dim..end * dim],
             dim,
@@ -244,7 +264,13 @@ fn main() {
             WINDOWED_EDGES_BLOCK_SIZE,
             usize::MAX,
         );
-        edges.extend(found.iter().map(|e| ((start + e.source_id) as u32, (start + e.target_id) as u32, e.score)));
+        edges.extend(found.iter().map(|e| {
+            (
+                (start + e.source_id) as u32,
+                (start + e.target_id) as u32,
+                e.score,
+            )
+        }));
         start = end;
     }
     drop(vectors);
@@ -253,7 +279,9 @@ fn main() {
         tagged[i as usize].push((j, s, e as u32));
         tagged[j as usize].push((i, s, e as u32));
     }
-    tagged.par_iter_mut().for_each(|list| list.sort_unstable_by(|a, b| b.1.total_cmp(&a.1)));
+    tagged
+        .par_iter_mut()
+        .for_each(|list| list.sort_unstable_by(|a, b| b.1.total_cmp(&a.1)));
     let mut ranks = vec![(0u32, 0u32); edges.len()];
     for (node, list) in tagged.iter().enumerate() {
         for (rank, &(_, _, e)) in list.iter().enumerate() {
@@ -264,14 +292,26 @@ fn main() {
             }
         }
     }
-    let neighbours: Vec<Vec<(u32, f32)>> =
-        tagged.into_iter().map(|list| list.into_iter().map(|(j, s, _)| (j, s)).collect()).collect();
-    let graph = Graph { edges, ranks, neighbours, identity };
-    println!("{} candidate pairs with cosine >= {floor} inside the precursor window\n", graph.edges.len());
+    let neighbours: Vec<Vec<(u32, f32)>> = tagged
+        .into_iter()
+        .map(|list| list.into_iter().map(|(j, s, _)| (j, s)).collect())
+        .collect();
+    let graph = Graph {
+        edges,
+        ranks,
+        neighbours,
+        identity,
+    };
+    println!(
+        "{} candidate pairs with cosine >= {floor} inside the precursor window\n",
+        graph.edges.len()
+    );
 
     // --- 1. Is there hubness? k-occurrence: how often a spectrum appears in
     // other spectra's top-k lists. Skewness well above 1 is the usual sign.
-    println!("k-occurrence over the mass-windowed k-NN graph (spectra with at least one neighbour):");
+    println!(
+        "k-occurrence over the mass-windowed k-NN graph (spectra with at least one neighbour):"
+    );
     for k in [5usize, 10, 20] {
         let mut occurrences = vec![0u32; n];
         for list in &graph.neighbours {
@@ -292,10 +332,15 @@ fn main() {
     }
 
     // --- 2. Do high-degree spectra carry the false edges?
-    println!("\nlabelled pairs by the larger endpoint degree (degree counted at the same threshold):");
+    println!(
+        "\nlabelled pairs by the larger endpoint degree (degree counted at the same threshold):"
+    );
     for t in [0.95f32, 0.8, 0.6] {
-        let degree: Vec<usize> =
-            graph.neighbours.iter().map(|l| l.partition_point(|&(_, s)| s >= t)).collect();
+        let degree: Vec<usize> = graph
+            .neighbours
+            .iter()
+            .map(|l| l.partition_point(|&(_, s)| s >= t))
+            .collect();
         let mut sorted: Vec<usize> = degree.iter().copied().filter(|&d| d > 0).collect();
         sorted.sort_unstable();
         if sorted.is_empty() {
@@ -308,7 +353,9 @@ fn main() {
             if s < t {
                 continue;
             }
-            let Some(same) = graph.labelled(i, j) else { continue };
+            let Some(same) = graph.labelled(i, j) else {
+                continue;
+            };
             let d = degree[i as usize].max(degree[j as usize]);
             let bucket = cuts.iter().filter(|&&c| d > c).count();
             if same {
@@ -317,8 +364,17 @@ fn main() {
                 buckets[bucket].1 += 1;
             }
         }
-        println!("  cos >= {t}: degree median {} p90 {} p99 {} max {}", cuts[0], cuts[1], cuts[2], sorted[sorted.len() - 1]);
-        for (label, (same, different)) in ["<= median", "median..p90", "p90..p99", "> p99"].iter().zip(buckets) {
+        println!(
+            "  cos >= {t}: degree median {} p90 {} p99 {} max {}",
+            cuts[0],
+            cuts[1],
+            cuts[2],
+            sorted[sorted.len() - 1]
+        );
+        for (label, (same, different)) in ["<= median", "median..p90", "p90..p99", "> p99"]
+            .iter()
+            .zip(buckets)
+        {
             println!(
                 "    {label:<12} true {same:>8}  false {different:>6}  false share {:>6.2}%",
                 100.0 * different as f64 / (same + different).max(1) as f64
@@ -342,13 +398,21 @@ fn main() {
             raw_total,
             graph.edges.iter().filter(|e| e.2 >= t).map(|e| (e.0, e.1)),
         ));
-        let ranked = || graph.edges.iter().zip(&graph.ranks).filter(move |(e, _)| e.2 >= t);
+        let ranked = || {
+            graph
+                .edges
+                .iter()
+                .zip(&graph.ranks)
+                .filter(move |(e, _)| e.2 >= t)
+        };
         scores.push(score_clusters(
             "cos + knn-64",
             t,
             &graph,
             raw_total,
-            ranked().filter(|(_, r)| r.0 < 64 || r.1 < 64).map(|(e, _)| (e.0, e.1)),
+            ranked()
+                .filter(|(_, r)| r.0 < 64 || r.1 < 64)
+                .map(|(e, _)| (e.0, e.1)),
         ));
         for k in [5u32, 10, 20, 64] {
             scores.push(score_clusters(
@@ -356,7 +420,9 @@ fn main() {
                 t,
                 &graph,
                 raw_total,
-                ranked().filter(|(_, r)| r.0 < k && r.1 < k).map(|(e, _)| (e.0, e.1)),
+                ranked()
+                    .filter(|(_, r)| r.0 < k && r.1 < k)
+                    .map(|(e, _)| (e.0, e.1)),
             ));
         }
 
@@ -367,8 +433,10 @@ fn main() {
             .par_iter()
             .enumerate()
             .map(|(i, list)| {
-                let mut ids: Vec<u32> =
-                    list[..list.partition_point(|&(_, s)| s >= t)].iter().map(|&(j, _)| j).collect();
+                let mut ids: Vec<u32> = list[..list.partition_point(|&(_, s)| s >= t)]
+                    .iter()
+                    .map(|&(j, _)| j)
+                    .collect();
                 ids.push(i as u32);
                 ids.sort_unstable();
                 ids
@@ -446,7 +514,12 @@ fn main() {
             match best {
                 Some(s) => println!(
                     "  {rule:<16} t = {:<4}  clustering rate {:.4}  purity {:.5}  pair error {:.5}  identity completeness {:.4}  largest {}",
-                    s.threshold, s.clustering_rate, s.purity, s.pair_error, s.identity_completeness, s.largest
+                    s.threshold,
+                    s.clustering_rate,
+                    s.purity,
+                    s.pair_error,
+                    s.identity_completeness,
+                    s.largest
                 ),
                 None => println!("  {rule:<16} not reached"),
             }
@@ -459,8 +532,15 @@ fn main() {
         for s in &scores {
             csv += &format!(
                 "{},{},{},{},{},{},{},{},{}\n",
-                s.rule, s.threshold, s.edges, s.clustering_rate, s.purity, s.pair_error,
-                s.identity_completeness, s.largest, s.most_peptides
+                s.rule,
+                s.threshold,
+                s.edges,
+                s.clustering_rate,
+                s.purity,
+                s.pair_error,
+                s.identity_completeness,
+                s.largest,
+                s.most_peptides
             );
         }
         std::fs::write(&path, csv).expect("write csv");

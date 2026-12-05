@@ -49,9 +49,15 @@ fn main() {
     let ms2_records: Vec<_> = records.iter().filter(|r| r.ms_level >= 2).collect();
 
     println!("2. Index Status: indexedmzML = {}", is_indexed);
-    println!("   Total Spectra: {} ({} MS1, {} MS2)", records.len(), ms1_records.len(), ms2_records.len());
+    println!(
+        "   Total Spectra: {} ({} MS1, {} MS2)",
+        records.len(),
+        ms1_records.len(),
+        ms2_records.len()
+    );
     println!("   Full Parse Time (parallel): {:?}", total_parse_time);
-    println!("   Overall Parsing Throughput: {:.1} MB/s | {:.0} spectra/s\n",
+    println!(
+        "   Overall Parsing Throughput: {:.1} MB/s | {:.0} spectra/s\n",
         (file_len as f64 / 1_048_576.0) / total_parse_time.as_secs_f64(),
         records.len() as f64 / total_parse_time.as_secs_f64()
     );
@@ -72,7 +78,10 @@ fn main() {
     }
 
     let sample_count = offsets.len().saturating_sub(1).min(3000);
-    println!("   Profiling {} consecutive spectrum blocks sequentially...", sample_count);
+    println!(
+        "   Profiling {} consecutive spectrum blocks sequentially...",
+        sample_count
+    );
 
     let mut t_xml_scan = std::time::Duration::ZERO;
     let mut t_base64 = std::time::Duration::ZERO;
@@ -132,12 +141,31 @@ fn main() {
 
     let sample_total = t_xml_scan + t_base64 + t_zlib + t_peak_alloc;
     println!("   -------------------------------------------------------------------");
-    println!("   Component                  Time ({} spectra)   % of Processing", sample_count);
+    println!(
+        "   Component                  Time ({} spectra)   % of Processing",
+        sample_count
+    );
     println!("   -------------------------------------------------------------------");
-    println!("   XML Tag / Binary Scanning: {:<15?}   {:.1}%", t_xml_scan, (t_xml_scan.as_secs_f64() / sample_total.as_secs_f64()) * 100.0);
-    println!("   Base64 ASCII Decoding:     {:<15?}   {:.1}%", t_base64, (t_base64.as_secs_f64() / sample_total.as_secs_f64()) * 100.0);
-    println!("   Zlib Decompression:        {:<15?}   {:.1}%", t_zlib, (t_zlib.as_secs_f64() / sample_total.as_secs_f64()) * 100.0);
-    println!("   Float Cast & Allocation:   {:<15?}   {:.1}%", t_peak_alloc, (t_peak_alloc.as_secs_f64() / sample_total.as_secs_f64()) * 100.0);
+    println!(
+        "   XML Tag / Binary Scanning: {:<15?}   {:.1}%",
+        t_xml_scan,
+        (t_xml_scan.as_secs_f64() / sample_total.as_secs_f64()) * 100.0
+    );
+    println!(
+        "   Base64 ASCII Decoding:     {:<15?}   {:.1}%",
+        t_base64,
+        (t_base64.as_secs_f64() / sample_total.as_secs_f64()) * 100.0
+    );
+    println!(
+        "   Zlib Decompression:        {:<15?}   {:.1}%",
+        t_zlib,
+        (t_zlib.as_secs_f64() / sample_total.as_secs_f64()) * 100.0
+    );
+    println!(
+        "   Float Cast & Allocation:   {:<15?}   {:.1}%",
+        t_peak_alloc,
+        (t_peak_alloc.as_secs_f64() / sample_total.as_secs_f64()) * 100.0
+    );
     println!("   -------------------------------------------------------------------");
     println!("   Sample Total:              {:?}", sample_total);
 }

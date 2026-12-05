@@ -742,9 +742,7 @@ impl MassSpectralRecord {
                 .sort_by(|a, b| b.intensity.total_cmp(&a.intensity));
             self.spectrum.peaks.truncate(config.max_peaks);
             // Sort back by m/z
-            self.spectrum
-                .peaks
-                .sort_by(|a, b| a.mz.total_cmp(&b.mz));
+            self.spectrum.peaks.sort_by(|a, b| a.mz.total_cmp(&b.mz));
         }
 
         // Normalize intensities to [0, 1]
@@ -774,7 +772,10 @@ impl MassSpectralRecord {
             .or_else(|| self.get_metadata("PRECURSOR_MASS"))
             .or_else(|| self.get_metadata("PRECURSOR_MZ_VALUE"))
             .and_then(|mz_str| {
-                mz_str.split_whitespace().next().and_then(|s| s.parse::<f64>().ok())
+                mz_str
+                    .split_whitespace()
+                    .next()
+                    .and_then(|s| s.parse::<f64>().ok())
             })
             .unwrap_or(0.0);
 
@@ -800,7 +801,12 @@ impl MassSpectralRecord {
             .or_else(|| self.get_metadata("PRECURSOR_MZ"))
             .or_else(|| self.get_metadata("PRECURSORMZ"))
             .or_else(|| self.get_metadata("PRECURSOR_MASS"))
-            .and_then(|mz_str| mz_str.split_whitespace().next().and_then(|s| s.parse::<f32>().ok()))
+            .and_then(|mz_str| {
+                mz_str
+                    .split_whitespace()
+                    .next()
+                    .and_then(|s| s.parse::<f32>().ok())
+            })
             .unwrap_or(0.0);
 
         HashedMSNSpectrum {
@@ -1056,10 +1062,21 @@ mod tests {
     fn hasher_ignores_peaks_outside_its_range() {
         let hasher = SpectrumHasher::new(50.0, 1500.0, MassTolerance::Da(0.05), 800);
         // Only the out-of-range peaks (below 50 / above 1500) could overlap.
-        let a = vec![Peak::new(41.0, 100.0), Peak::new(1600.0, 100.0), Peak::new(300.0, 10.0)];
-        let b = vec![Peak::new(48.0, 100.0), Peak::new(1900.0, 100.0), Peak::new(700.0, 10.0)];
+        let a = vec![
+            Peak::new(41.0, 100.0),
+            Peak::new(1600.0, 100.0),
+            Peak::new(300.0, 10.0),
+        ];
+        let b = vec![
+            Peak::new(48.0, 100.0),
+            Peak::new(1900.0, 100.0),
+            Peak::new(700.0, 10.0),
+        ];
         let cos = hashed_cosine(&hasher, &a, &b);
-        assert!(cos.abs() < 1e-6, "out-of-range peaks created overlap: cosine {cos}");
+        assert!(
+            cos.abs() < 1e-6,
+            "out-of-range peaks created overlap: cosine {cos}"
+        );
     }
 
     #[test]

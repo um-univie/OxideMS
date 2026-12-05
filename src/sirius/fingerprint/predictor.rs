@@ -22,7 +22,7 @@
 use super::dictionary::TOTAL_BITS;
 use super::features::TOTAL_FEATURES;
 use candle_core::{DType, Device, Module, Result as CandleResult, Tensor};
-use candle_nn::{layer_norm, linear, LayerNorm, LayerNormConfig, Linear, VarBuilder, VarMap};
+use candle_nn::{LayerNorm, LayerNormConfig, Linear, VarBuilder, VarMap, layer_norm, linear};
 use std::fs::File;
 use std::io::{self, BufReader, Read, Write};
 use std::path::Path;
@@ -71,10 +71,11 @@ impl PredictedFingerprint {
 
     /// Returns the number of bits with probability above the given threshold.
     pub fn count_above(&self, threshold: f32) -> usize {
-        self.probabilities.iter().filter(|&&p| p >= threshold).count()
+        self.probabilities
+            .iter()
+            .filter(|&&p| p >= threshold)
+            .count()
     }
-
-
 }
 
 // ── ResNet Block Layer ──────────────────────────────────────────────────────
@@ -269,8 +270,8 @@ impl FingerprintResNet {
             features.len()
         );
 
-        let input_tensor =
-            Tensor::from_slice(features, (1, self.in_dim), &self.device).expect("Tensor creation failed");
+        let input_tensor = Tensor::from_slice(features, (1, self.in_dim), &self.device)
+            .expect("Tensor creation failed");
 
         let probs_tensor = self.forward(&input_tensor).expect("Forward pass failed");
         let probs = probs_tensor
@@ -292,17 +293,17 @@ impl FingerprintResNet {
             "Batch size mismatch with input slice length"
         );
 
-        let input_tensor =
-            Tensor::from_slice(features, (batch_size, self.in_dim), &self.device).expect("Tensor creation failed");
+        let input_tensor = Tensor::from_slice(features, (batch_size, self.in_dim), &self.device)
+            .expect("Tensor creation failed");
 
         let probs_tensor = self.forward(&input_tensor).expect("Forward pass failed");
-        let probs_2d = probs_tensor.to_vec2::<f32>().expect("Tensor to vec2 failed");
+        let probs_2d = probs_tensor
+            .to_vec2::<f32>()
+            .expect("Tensor to vec2 failed");
 
         probs_2d
             .into_iter()
-            .map(|row| PredictedFingerprint {
-                probabilities: row,
-            })
+            .map(|row| PredictedFingerprint { probabilities: row })
             .collect()
     }
 
@@ -394,8 +395,9 @@ impl FingerprintResNet {
         reader.read_exact(&mut u32_buf)?;
         let out_dim = u32::from_le_bytes(u32_buf) as usize;
 
-        let mut model = Self::new_with_dims(in_dim, hidden_dim, num_blocks, out_dim, device.clone())
-            .map_err(|e| io::Error::new(io::ErrorKind::Other, format!("{e}")))?;
+        let mut model =
+            Self::new_with_dims(in_dim, hidden_dim, num_blocks, out_dim, device.clone())
+                .map_err(|e| io::Error::new(io::ErrorKind::Other, format!("{e}")))?;
 
         reader.read_exact(&mut u32_buf)?;
         let num_tensors = u32::from_le_bytes(u32_buf) as usize;
@@ -424,8 +426,8 @@ impl FingerprintResNet {
             let float_buf = read_f32_block(reader, total_elements)?;
 
             if let Some(var) = data.get(&name) {
-                let loaded_tensor =
-                    Tensor::from_vec(float_buf, shape, &device).map_err(|e| io::Error::new(io::ErrorKind::Other, format!("{e}")))?;
+                let loaded_tensor = Tensor::from_vec(float_buf, shape, &device)
+                    .map_err(|e| io::Error::new(io::ErrorKind::Other, format!("{e}")))?;
                 var.set(&loaded_tensor)
                     .map_err(|e| io::Error::new(io::ErrorKind::Other, format!("{e}")))?;
             }
@@ -557,7 +559,14 @@ impl FastResNetInference {
         let num_blocks = resnet.num_blocks;
         let out_dim = resnet.out_dim;
 
-        let w_in = resnet.in_proj.weight().to_vec2::<f32>().unwrap().into_iter().flatten().collect();
+        let w_in = resnet
+            .in_proj
+            .weight()
+            .to_vec2::<f32>()
+            .unwrap()
+            .into_iter()
+            .flatten()
+            .collect();
         let b_in = resnet.in_proj.bias().unwrap().to_vec1::<f32>().unwrap();
         let ln_in_w = resnet.in_ln.weight().to_vec1::<f32>().unwrap();
         let ln_in_b = resnet.in_ln.bias().unwrap().to_vec1::<f32>().unwrap();
@@ -567,18 +576,39 @@ impl FastResNetInference {
             blocks.push(FastResBlockWeights {
                 ln1_w: b.ln1.weight().to_vec1::<f32>().unwrap(),
                 ln1_b: b.ln1.bias().unwrap().to_vec1::<f32>().unwrap(),
-                fc1_w: b.fc1.weight().to_vec2::<f32>().unwrap().into_iter().flatten().collect(),
+                fc1_w: b
+                    .fc1
+                    .weight()
+                    .to_vec2::<f32>()
+                    .unwrap()
+                    .into_iter()
+                    .flatten()
+                    .collect(),
                 fc1_b: b.fc1.bias().unwrap().to_vec1::<f32>().unwrap(),
                 ln2_w: b.ln2.weight().to_vec1::<f32>().unwrap(),
                 ln2_b: b.ln2.bias().unwrap().to_vec1::<f32>().unwrap(),
-                fc2_w: b.fc2.weight().to_vec2::<f32>().unwrap().into_iter().flatten().collect(),
+                fc2_w: b
+                    .fc2
+                    .weight()
+                    .to_vec2::<f32>()
+                    .unwrap()
+                    .into_iter()
+                    .flatten()
+                    .collect(),
                 fc2_b: b.fc2.bias().unwrap().to_vec1::<f32>().unwrap(),
             });
         }
 
         let ln_out_w = resnet.out_ln.weight().to_vec1::<f32>().unwrap();
         let ln_out_b = resnet.out_ln.bias().unwrap().to_vec1::<f32>().unwrap();
-        let w_out = resnet.out_head.weight().to_vec2::<f32>().unwrap().into_iter().flatten().collect();
+        let w_out = resnet
+            .out_head
+            .weight()
+            .to_vec2::<f32>()
+            .unwrap()
+            .into_iter()
+            .flatten()
+            .collect();
         let b_out = resnet.out_head.bias().unwrap().to_vec1::<f32>().unwrap();
 
         Self {
@@ -638,7 +668,14 @@ impl FastResNetInference {
         layer_norm_inplace(h_main, &self.ln_out_w, &self.ln_out_b);
 
         // 5. out_head + Sigmoid
-        mat_vec_mul(&self.w_out, h_main, &self.b_out, output, self.out_dim, h_dim);
+        mat_vec_mul(
+            &self.w_out,
+            h_main,
+            &self.b_out,
+            output,
+            self.out_dim,
+            h_dim,
+        );
         for p in output.iter_mut() {
             *p = fast_sigmoid(*p);
         }
@@ -659,7 +696,14 @@ impl FastResNetInference {
 }
 
 #[inline]
-fn mat_vec_mul(weights: &[f32], input: &[f32], bias: &[f32], output: &mut [f32], rows: usize, cols: usize) {
+fn mat_vec_mul(
+    weights: &[f32],
+    input: &[f32],
+    bias: &[f32],
+    output: &mut [f32],
+    rows: usize,
+    cols: usize,
+) {
     output.copy_from_slice(bias);
 
     let mat_w = faer::MatRef::from_row_major_slice(weights, rows, cols);
@@ -722,20 +766,36 @@ impl FingerprintPredictor {
     pub fn new(_seed: u64) -> Self {
         let resnet = FingerprintResNet::new();
         let fast_engine = std::sync::Arc::new(FastResNetInference::from_resnet(&resnet));
-        Self { resnet, fast_engine }
+        Self {
+            resnet,
+            fast_engine,
+        }
     }
 
     /// Creates a new predictor with custom dimensions.
-    pub fn new_with_dims(in_dim: usize, hidden_dim: usize, num_blocks: usize, out_dim: usize) -> Self {
-        let resnet = FingerprintResNet::new_with_dims(in_dim, hidden_dim, num_blocks, out_dim, Device::Cpu).expect("Failed to create ResNet");
+    pub fn new_with_dims(
+        in_dim: usize,
+        hidden_dim: usize,
+        num_blocks: usize,
+        out_dim: usize,
+    ) -> Self {
+        let resnet =
+            FingerprintResNet::new_with_dims(in_dim, hidden_dim, num_blocks, out_dim, Device::Cpu)
+                .expect("Failed to create ResNet");
         let fast_engine = std::sync::Arc::new(FastResNetInference::from_resnet(&resnet));
-        Self { resnet, fast_engine }
+        Self {
+            resnet,
+            fast_engine,
+        }
     }
 
     /// Creates predictor from an existing FingerprintResNet.
     pub fn from_resnet(resnet: FingerprintResNet) -> Self {
         let fast_engine = std::sync::Arc::new(FastResNetInference::from_resnet(&resnet));
-        Self { resnet, fast_engine }
+        Self {
+            resnet,
+            fast_engine,
+        }
     }
 
     /// Returns the total number of parameters.
@@ -894,7 +954,10 @@ mod tests {
         let platt = vec![1.0f32, 2.0, 1.0, 2.0, 1.0, 2.0];
         apply_platt(&mut probs, &platt);
         for (before, after) in [0.2f32, 0.5, 0.8].iter().zip(&probs) {
-            assert!(after > before, "b = +2 must raise {before} but gave {after}");
+            assert!(
+                after > before,
+                "b = +2 must raise {before} but gave {after}"
+            );
         }
         // Identity coefficients must leave probabilities alone.
         let mut identity = vec![0.2f32, 0.5, 0.8];

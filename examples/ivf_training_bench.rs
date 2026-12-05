@@ -32,7 +32,12 @@ fn synthetic(n: usize, seed: u64) -> Vec<f32> {
     let protos: Vec<Vec<(usize, f32)>> = (0..n_proto)
         .map(|_| {
             (0..40)
-                .map(|_| (rng.random_range(0..DIM), rng.random_range(0.05f32..1.0).powi(3)))
+                .map(|_| {
+                    (
+                        rng.random_range(0..DIM),
+                        rng.random_range(0.05f32..1.0).powi(3),
+                    )
+                })
                 .collect()
         })
         .collect();
@@ -85,7 +90,13 @@ fn brute_force(data: &[f32], n: usize) -> (HashSet<(usize, usize)>, f64) {
     (edges, elapsed)
 }
 
-fn report(name: &str, data: &[f32], n: usize, training: IvfTraining, truth: &HashSet<(usize, usize)>) {
+fn report(
+    name: &str,
+    data: &[f32],
+    n: usize,
+    training: IvfTraining,
+    truth: &HashSet<(usize, usize)>,
+) {
     let started = Instant::now();
     let index = BucketIndex::build_with(data, DIM, faer::Par::rayon(0), training);
     let build = started.elapsed().as_secs_f64();
@@ -113,10 +124,18 @@ fn report(name: &str, data: &[f32], n: usize, training: IvfTraining, truth: &Has
     let largest = sizes.iter().max().copied().unwrap_or(0);
 
     let started = Instant::now();
-    let edges =
-        index.extract_edges_for_queries(0, QUERIES.min(n), TOP_K, 1.0 - MIN_SIMILARITY, faer::Par::rayon(0));
+    let edges = index.extract_edges_for_queries(
+        0,
+        QUERIES.min(n),
+        TOP_K,
+        1.0 - MIN_SIMILARITY,
+        faer::Par::rayon(0),
+    );
     let search = started.elapsed().as_secs_f64();
-    let found = edges.iter().filter(|e| truth.contains(&(e.source_id, e.target_id))).count();
+    let found = edges
+        .iter()
+        .filter(|e| truth.contains(&(e.source_id, e.target_id)))
+        .count();
 
     println!(
         "  {name:<14} build {build:>7.2}s  search {search:>5.2}s  mean cos {fit:.4}  recall {:.4}  lists {} (empty {empty}, largest {largest})",
@@ -142,12 +161,23 @@ fn end_to_end(name: &str, data: &[f32], n: usize, threshold: usize, training: Iv
         threshold,
         training,
     );
-    println!("  {name:<22} {:>8.2}s  {} edges", started.elapsed().as_secs_f64(), edges.len());
+    println!(
+        "  {name:<22} {:>8.2}s  {} edges",
+        started.elapsed().as_secs_f64(),
+        edges.len()
+    );
 }
 
 fn main() {
-    let sizes: Vec<usize> = std::env::args().skip(1).filter_map(|a| a.parse().ok()).collect();
-    let sizes = if sizes.is_empty() { vec![40_000, 200_000] } else { sizes };
+    let sizes: Vec<usize> = std::env::args()
+        .skip(1)
+        .filter_map(|a| a.parse().ok())
+        .collect();
+    let sizes = if sizes.is_empty() {
+        vec![40_000, 200_000]
+    } else {
+        sizes
+    };
     for n in sizes {
         let data = synthetic(n, 7);
         let (truth, brute) = brute_force(&data, n);
@@ -158,13 +188,25 @@ fn main() {
         );
         report("lloyd x10", &data, n, IvfTraining::Lloyd, &truth);
         for epochs in [1.0, 2.0, 3.0, 5.0] {
-            report(&format!("e-means T={epochs}"), &data, n, IvfTraining::EMeans { epochs }, &truth);
+            report(
+                &format!("e-means T={epochs}"),
+                &data,
+                n,
+                IvfTraining::EMeans { epochs },
+                &truth,
+            );
         }
         if n <= 60_000 {
             println!("  whole neighbourhood through windowed_mass_edges (IVF above 30000 rows):");
             end_to_end("exact matmul", &data, n, usize::MAX, IvfTraining::Lloyd);
             end_to_end("ivf, lloyd", &data, n, 30_000, IvfTraining::Lloyd);
-            end_to_end("ivf, e-means T=2", &data, n, 30_000, IvfTraining::EMeans { epochs: 2.0 });
+            end_to_end(
+                "ivf, e-means T=2",
+                &data,
+                n,
+                30_000,
+                IvfTraining::EMeans { epochs: 2.0 },
+            );
         }
     }
 }

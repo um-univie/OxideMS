@@ -21,19 +21,22 @@
 
 use oxidems_lib::sirius::fingerprint::{
     BinaryFingerprint, DatasetManifest, FingerprintDictionary, FingerprintPredictor,
-    FingerprintSearcher, MorganVocabulary, MORGAN_OVERFLOW_SLOTS, Split, SplitRatios, TOTAL_BITS,
+    FingerprintSearcher, MORGAN_OVERFLOW_SLOTS, MorganVocabulary, Split, SplitRatios, TOTAL_BITS,
     TOTAL_FEATURES, TrainingConfig, TrainingSample, TreeFeatureExtractor, assign_split,
     morgan_identifiers, spectrum_key, structure_key, train,
 };
-use oxidems_lib::sirius::{Adduct, ChemicalRules, Formula, FragmentationTreeBuilder, SiriusClusteringWorkflow, TreeSolverConfig};
+use oxidems_lib::sirius::{
+    Adduct, ChemicalRules, Formula, FragmentationTreeBuilder, SiriusClusteringWorkflow,
+    TreeSolverConfig,
+};
 use oxidems_lib::spectrum::Peak;
 use oxidems_lib::workflow::MassTolerance;
 use rayon::prelude::*;
+use std::collections::HashMap;
 use std::fs::File;
 use std::io::{BufRead, BufReader};
 use std::path::Path;
 use std::str::FromStr;
-use std::collections::HashMap;
 use std::time::Instant;
 
 /// Raw unfeaturized record parsed from MoNA MSP.
@@ -66,7 +69,11 @@ fn parse_mona_msp(path: &Path, max_records: usize) -> Vec<RawMspRecord> {
         let line = line.trim();
 
         if line.is_empty() {
-            if !current_smiles.is_empty() && !current_formula.is_empty() && !current_peaks.is_empty() && current_mz > 0.0 {
+            if !current_smiles.is_empty()
+                && !current_formula.is_empty()
+                && !current_peaks.is_empty()
+                && current_mz > 0.0
+            {
                 records.push(RawMspRecord {
                     name: std::mem::take(&mut current_name),
                     formula_str: std::mem::take(&mut current_formula),
@@ -100,13 +107,17 @@ fn parse_mona_msp(path: &Path, max_records: usize) -> Vec<RawMspRecord> {
         } else if line.starts_with("Comments:") {
             if let Some(idx) = line.find("SMILES=") {
                 let rest = &line[idx + 7..];
-                let end = rest.find('"').or_else(|| rest.find(' ')).unwrap_or(rest.len());
+                let end = rest
+                    .find('"')
+                    .or_else(|| rest.find(' '))
+                    .unwrap_or(rest.len());
                 current_smiles = rest[..end].trim().to_string();
             }
         } else if line.chars().next().map_or(false, |c| c.is_ascii_digit()) {
             let parts: Vec<&str> = line.split_whitespace().collect();
             if parts.len() >= 2 {
-                if let (Ok(mz), Ok(intensity)) = (parts[0].parse::<f64>(), parts[1].parse::<f32>()) {
+                if let (Ok(mz), Ok(intensity)) = (parts[0].parse::<f64>(), parts[1].parse::<f32>())
+                {
                     if mz > 0.0 && intensity > 0.0 {
                         current_peaks.push(Peak { mz, intensity });
                     }
@@ -214,7 +225,10 @@ fn main() {
 
     // ── 1. Ingest MSP Reference Library ─────────────────────────────────────
     let t_start = Instant::now();
-    println!("Step 1/4: Parsing MS/MS Reference Spectra from {}...", msp_path);
+    println!(
+        "Step 1/4: Parsing MS/MS Reference Spectra from {}...",
+        msp_path
+    );
     // Exactly max_samples records, in file order. Parsing a surplus and then racing
     // the parallel extractor to fill a quota made the dataset depend on thread timing,
     // so no two runs trained on the same spectra and no two results were comparable.
@@ -240,7 +254,10 @@ fn main() {
                 .into_iter()
                 .filter(|r| !m.contains_structure(&r.smiles))
                 .collect();
-            println!("  Dropped {} of {before} records as held out.", before - kept.len());
+            println!(
+                "  Dropped {} of {before} records as held out.",
+                before - kept.len()
+            );
             kept
         }
         None => raw_records,
@@ -284,7 +301,9 @@ fn main() {
     );
 
     // ── 3. Parallel Fragmentation Tree & Fingerprint Generation ─────────────
-    println!("\nStep 3/5: Computing MAP Fragmentation Trees & Ground-Truth Fingerprints (Rayon parallel)...");
+    println!(
+        "\nStep 3/5: Computing MAP Fragmentation Trees & Ground-Truth Fingerprints (Rayon parallel)..."
+    );
     let t_feat = Instant::now();
 
     let workflow = SiriusClusteringWorkflow::default();
@@ -311,7 +330,8 @@ fn main() {
 
             let fp = dictionary.ground_truth_fingerprint(&rec.smiles)?;
 
-            let clean_peaks = workflow.preprocess_peaks_for_tree(&rec.peaks, rec.precursor_mz, rec.charge)?;
+            let clean_peaks =
+                workflow.preprocess_peaks_for_tree(&rec.peaks, rec.precursor_mz, rec.charge)?;
 
             let adduct = if rec.charge < 0 {
                 Adduct::deprotonated()
@@ -376,7 +396,10 @@ fn main() {
 
     for s in raw_samples {
         let split = assign_split(&s.formula_str, ratios, split_seed);
-        formulas_in.entry(split).or_default().insert(s.formula_str.clone());
+        formulas_in
+            .entry(split)
+            .or_default()
+            .insert(s.formula_str.clone());
 
         if let Some(key) = s.structure_key {
             manifest.structure_keys.insert(key);
@@ -407,7 +430,9 @@ fn main() {
     );
 
     // ── 4. Train ResNet Fingerprint Predictor ────────────────────────────────
-    println!("\nStep 4/5: Training Deep ResNet Fingerprint Predictor (Candle AdamW + Compound Loss)...");
+    println!(
+        "\nStep 4/5: Training Deep ResNet Fingerprint Predictor (Candle AdamW + Compound Loss)..."
+    );
 
     let train_config = TrainingConfig {
         learning_rate: lr,
@@ -425,13 +450,21 @@ fn main() {
         feature_dropout,
     };
 
-    let mut predictor = FingerprintPredictor::new_with_dims(TOTAL_FEATURES, hidden_dim, num_blocks, TOTAL_BITS);
+    let mut predictor =
+        FingerprintPredictor::new_with_dims(TOTAL_FEATURES, hidden_dim, num_blocks, TOTAL_BITS);
     // Recorded before training, not after, so that no path can produce weights whose
     // fingerprint layout was left unstated.
     predictor.resnet.morgan_vocabulary = vocabulary.ids().to_vec();
-    println!("  Model: ResNet-{} ({} Residual Blocks + LayerNorm + GELU, {} parameters)", hidden_dim, num_blocks, predictor.num_parameters());
+    println!(
+        "  Model: ResNet-{} ({} Residual Blocks + LayerNorm + GELU, {} parameters)",
+        hidden_dim,
+        num_blocks,
+        predictor.num_parameters()
+    );
     println!("  Loss:  Asymmetric Loss (ASL γ=2.0, m=0.05) + Soft-Tanimoto (λ=1.00)");
-    println!("  Reg:   dropout {dropout:.2} (residual branches) + feature dropout {feature_dropout:.2} (occupied bins), weight decay 1e-3");
+    println!(
+        "  Reg:   dropout {dropout:.2} (residual branches) + feature dropout {feature_dropout:.2} (occupied bins), weight decay 1e-3"
+    );
 
     let t_train = Instant::now();
     let history = oxidems_lib::sirius::fingerprint::training::train_with_val_set(
@@ -448,7 +481,10 @@ fn main() {
     );
 
     // ── 4. Independent Test Evaluation ──────────────────────────────────────
-    println!("\nStep 5/5: Evaluating on Held-Out Test Set (N = {})...", test_samples.len());
+    println!(
+        "\nStep 5/5: Evaluating on Held-Out Test Set (N = {})...",
+        test_samples.len()
+    );
 
     let mut total_tan_05 = 0.0f64;
     let mut total_tan_03 = 0.0f64;
@@ -478,7 +514,8 @@ fn main() {
         let candidate_fp = BinaryFingerprint::from_bits(sample.fingerprint.clone());
         total_tan_05 += FingerprintSearcher::tanimoto_similarity(&predicted, &candidate_fp, 0.5);
         total_tan_03 += FingerprintSearcher::tanimoto_similarity(&predicted, &candidate_fp, 0.3);
-        total_cont_tan += FingerprintSearcher::continuous_tanimoto_similarity(&predicted, &candidate_fp);
+        total_cont_tan +=
+            FingerprintSearcher::continuous_tanimoto_similarity(&predicted, &candidate_fp);
     }
 
     let n_t = test_samples.len().max(1) as f64;
@@ -490,9 +527,18 @@ fn main() {
     println!("-------------------------------------------------------------------------");
     println!("  Mean Binary Cross-Entropy (BCE): {:.6}", mean_bce);
     println!("  Mean Bit-level Accuracy:         {:.2}%", mean_bit_acc);
-    println!("  Mean Binary Tanimoto (th=0.5):   {:.4}", total_tan_05 / n_t);
-    println!("  Mean Binary Tanimoto (th=0.3):   \x1b[32m{:.4}\x1b[0m", total_tan_03 / n_t);
-    println!("  Mean Continuous Tanimoto:        \x1b[32m{:.4}\x1b[0m", total_cont_tan / n_t);
+    println!(
+        "  Mean Binary Tanimoto (th=0.5):   {:.4}",
+        total_tan_05 / n_t
+    );
+    println!(
+        "  Mean Binary Tanimoto (th=0.3):   \x1b[32m{:.4}\x1b[0m",
+        total_tan_03 / n_t
+    );
+    println!(
+        "  Mean Continuous Tanimoto:        \x1b[32m{:.4}\x1b[0m",
+        total_cont_tan / n_t
+    );
     println!("-------------------------------------------------------------------------");
 
     // ── 5. Save Trained Checkpoint ──────────────────────────────────────────
@@ -500,7 +546,9 @@ fn main() {
         let _ = std::fs::create_dir_all(parent);
     }
     let mut out_file = File::create(&output_model).expect("Failed to create output model file");
-    predictor.save_weights(&mut out_file).expect("Failed to write model weights");
+    predictor
+        .save_weights(&mut out_file)
+        .expect("Failed to write model weights");
     println!("\nSaved trained model checkpoint to: {}\n", output_model);
 
     // The manifest is what lets a later benchmark prove it is disjoint from this run.

@@ -28,7 +28,10 @@ struct EvalRecord {
 
 fn main() {
     let gnps_path_arg = std::env::args().nth(1).unwrap_or_else(|| {
-        eprintln!("usage: {} <GNPS spectral library .mgf>", env!("CARGO_CRATE_NAME"));
+        eprintln!(
+            "usage: {} <GNPS spectral library .mgf>",
+            env!("CARGO_CRATE_NAME")
+        );
         std::process::exit(2)
     });
     let gnps_path = gnps_path_arg.as_str();
@@ -40,8 +43,14 @@ fn main() {
     let mut parser = MgfParser::default();
     println!("Ingesting GNPS reference library (4.3 GB)...");
     let t0 = Instant::now();
-    let records = parser.parse_file(gnps_path).expect("Failed to parse ALL_GNPS.mgf");
-    println!("Ingested {} spectra in {:.2}s.\n", records.len(), t0.elapsed().as_secs_f64());
+    let records = parser
+        .parse_file(gnps_path)
+        .expect("Failed to parse ALL_GNPS.mgf");
+    println!(
+        "Ingested {} spectra in {:.2}s.\n",
+        records.len(),
+        t0.elapsed().as_secs_f64()
+    );
 
     let target_count = 500;
     let mut eval_records: Vec<EvalRecord> = Vec::new();
@@ -65,7 +74,10 @@ fn main() {
         };
 
         let exact_mass = true_formula.exact_mass();
-        if !(100.0..=650.0).contains(&exact_mass) || record.peaks().len() < 3 || record.peaks().len() > 100 {
+        if !(100.0..=650.0).contains(&exact_mass)
+            || record.peaks().len() < 3
+            || record.peaks().len() > 100
+        {
             continue;
         }
 
@@ -92,7 +104,12 @@ fn main() {
         }
 
         // Clean noise peaks: keep >= 0.5% relative intensity, top 30
-        let max_int = record.peaks().iter().map(|p| p.intensity).fold(0.0f32, f32::max).max(1e-6);
+        let max_int = record
+            .peaks()
+            .iter()
+            .map(|p| p.intensity)
+            .fold(0.0f32, f32::max)
+            .max(1e-6);
         let mut clean_peaks: Vec<Peak> = record
             .peaks()
             .iter()
@@ -116,7 +133,10 @@ fn main() {
         });
     }
 
-    println!("Evaluating {} GNPS spectra across 24 parallel worker threads...\n", eval_records.len());
+    println!(
+        "Evaluating {} GNPS spectra across 24 parallel worker threads...\n",
+        eval_records.len()
+    );
 
     let rules = ChemicalRules::default();
     let tolerance = MassTolerance::Ppm(15.0);
@@ -147,7 +167,8 @@ fn main() {
             };
             let tree_builder = FragmentationTreeBuilder::new(tree_config);
 
-            let mut scored_trees = tree_builder.build_trees_for_candidates(&candidate_precursors, r.pepmass, &r.peaks);
+            let mut scored_trees =
+                tree_builder.build_trees_for_candidates(&candidate_precursors, r.pepmass, &r.peaks);
 
             scored_trees.sort_by(|a, b| b.1.total_score.total_cmp(&a.1.total_score));
 
@@ -157,7 +178,10 @@ fn main() {
                 .map(|pos| pos + 1)
                 .unwrap_or(999);
 
-            let expl_int = scored_trees.first().map(|(_, t)| t.explained_intensity as f64).unwrap_or(0.0);
+            let expl_int = scored_trees
+                .first()
+                .map(|(_, t)| t.explained_intensity as f64)
+                .unwrap_or(0.0);
             (rank, candidate_precursors.len(), expl_int)
         })
         .collect();
@@ -172,22 +196,59 @@ fn main() {
     let mut total_cands = 0;
 
     for &(rank, num_cands, expl_int) in &results {
-        if rank == 1 { top1 += 1; }
-        if rank <= 3 { top3 += 1; }
-        if rank <= 5 { top5 += 1; }
+        if rank == 1 {
+            top1 += 1;
+        }
+        if rank <= 3 {
+            top3 += 1;
+        }
+        if rank <= 5 {
+            top5 += 1;
+        }
         total_expl_int += expl_int;
         total_cands += num_cands;
     }
 
     println!("=========================================================================");
-    println!("              LARGE-SCALE GNPS BENCHMARK RESULTS (N = {})", n);
+    println!(
+        "              LARGE-SCALE GNPS BENCHMARK RESULTS (N = {})",
+        n
+    );
     println!("=========================================================================");
-    println!("Top-1 Formula Accuracy:        {:.1}% ({}/{})", (top1 as f64 / n as f64) * 100.0, top1, n);
-    println!("Top-3 Formula Accuracy:        {:.1}% ({}/{})", (top3 as f64 / n as f64) * 100.0, top3, n);
-    println!("Top-5 Formula Accuracy:        {:.1}% ({}/{})", (top5 as f64 / n as f64) * 100.0, top5, n);
-    println!("Average Candidate Space:       {:.1} formulas / precursor", total_cands as f64 / n as f64);
-    println!("Average Explained Intensity:   {:.1}%", (total_expl_int / n as f64) * 100.0);
-    println!("Total Tree Build Time:         {:.2} s (across 24 cores)", total_time.as_secs_f64());
-    println!("Throughput:                    {:.1} spectra / sec ({:.2} ms / spectrum)", n as f64 / total_time.as_secs_f64(), (total_time.as_secs_f64() * 1000.0) / n as f64);
+    println!(
+        "Top-1 Formula Accuracy:        {:.1}% ({}/{})",
+        (top1 as f64 / n as f64) * 100.0,
+        top1,
+        n
+    );
+    println!(
+        "Top-3 Formula Accuracy:        {:.1}% ({}/{})",
+        (top3 as f64 / n as f64) * 100.0,
+        top3,
+        n
+    );
+    println!(
+        "Top-5 Formula Accuracy:        {:.1}% ({}/{})",
+        (top5 as f64 / n as f64) * 100.0,
+        top5,
+        n
+    );
+    println!(
+        "Average Candidate Space:       {:.1} formulas / precursor",
+        total_cands as f64 / n as f64
+    );
+    println!(
+        "Average Explained Intensity:   {:.1}%",
+        (total_expl_int / n as f64) * 100.0
+    );
+    println!(
+        "Total Tree Build Time:         {:.2} s (across 24 cores)",
+        total_time.as_secs_f64()
+    );
+    println!(
+        "Throughput:                    {:.1} spectra / sec ({:.2} ms / spectrum)",
+        n as f64 / total_time.as_secs_f64(),
+        (total_time.as_secs_f64() * 1000.0) / n as f64
+    );
     println!("=========================================================================\n");
 }

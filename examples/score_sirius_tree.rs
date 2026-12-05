@@ -20,8 +20,10 @@
 //! Usage:
 //!   score_sirius_tree <compare_out_dir>   (needs ours/*.json and sirius_trees.json)
 
-use oxidems_lib::sirius::sirius_scoring::{edge_score, mass_deviation_score, root_loss_score, vertex_score};
 use oxidems_lib::sirius::rules::LossGate;
+use oxidems_lib::sirius::sirius_scoring::{
+    edge_score, mass_deviation_score, root_loss_score, vertex_score,
+};
 use oxidems_lib::sirius::{Adduct, ChemicalRules, Formula};
 use std::collections::HashMap;
 use std::fs;
@@ -53,7 +55,9 @@ fn get<'a>(v: &'a serde_json::Value, k: &str) -> &'a serde_json::Value {
 }
 
 fn main() {
-    let dir = std::env::args().nth(1).expect("usage: score_sirius_tree <compare_out_dir>");
+    let dir = std::env::args()
+        .nth(1)
+        .expect("usage: score_sirius_tree <compare_out_dir>");
     let sigma_ppm: f64 = std::env::args()
         .nth(2)
         .and_then(|s| s.parse().ok())
@@ -77,7 +81,10 @@ fn main() {
     let mut worst: Vec<(f64, String, String)> = Vec::new();
     // What the annotator and the graph builder actually admit.
     let frag_rules = ChemicalRules::loose();
-    let loss_rules = ChemicalRules { loss_gate: LossGate::Repaired, ..ChemicalRules::loose() };
+    let loss_rules = ChemicalRules {
+        loss_gate: LossGate::Repaired,
+        ..ChemicalRules::loose()
+    };
     let mut rejected_fragment = 0usize;
     let mut rejected_loss = 0usize;
 
@@ -93,7 +100,9 @@ fn main() {
         let ours: serde_json::Value =
             serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
         let idx = get(&ours, "idx").as_u64().unwrap();
-        let Some(sir) = sirius.get(idx.to_string()) else { continue };
+        let Some(sir) = sirius.get(idx.to_string()) else {
+            continue;
+        };
 
         let precursor = Formula::from_str(get(&ours, "true_formula").as_str().unwrap()).unwrap();
         let precursor_mz = get(&ours, "precursor_mz").as_f64().unwrap();
@@ -147,15 +156,20 @@ fn main() {
             if validation_failed <= 2 {
                 eprintln!(
                     "DEBUG {name}: bonus_consistent={bonus_consistent} bonus={bonus:.4} recomputed={ours_recomputed:.4} reported={reported:.4} root_w={root_w:.4} root_score_dumped={:.4} nodes={} edges={}",
-                    get(&nodes[0], "score").as_f64().unwrap(), nodes.len(), edges.len()
+                    get(&nodes[0], "score").as_f64().unwrap(),
+                    nodes.len(),
+                    edges.len()
                 );
                 for n in nodes.iter().skip(1).take(4) {
                     let f = Formula::from_str(get(n, "formula").as_str().unwrap()).unwrap();
                     let mz = get(n, "mz").as_f64().unwrap();
-                    eprintln!("   node {f} mz={mz:.5} dumped={:.4} mirror_no_bonus={:.4} implied_bonus={:.4}",
+                    eprintln!(
+                        "   node {f} mz={mz:.5} dumped={:.4} mirror_no_bonus={:.4} implied_bonus={:.4}",
                         get(n, "score").as_f64().unwrap(),
                         fragment_weight_without_bonus(&f, mz, &precursor, &adduct, sigma_ppm),
-                        get(n, "score").as_f64().unwrap() - fragment_weight_without_bonus(&f, mz, &precursor, &adduct, sigma_ppm));
+                        get(n, "score").as_f64().unwrap()
+                            - fragment_weight_without_bonus(&f, mz, &precursor, &adduct, sigma_ppm)
+                    );
                 }
             }
             continue;
@@ -174,17 +188,19 @@ fn main() {
 
         // Decompose both trees the same way, so a non-zero difference names the
         // scorer responsible rather than just the total.
-        let mut ours_vertex = 0.0;   // vertex_score, the mass/fragment-prior terms
+        let mut ours_vertex = 0.0; // vertex_score, the mass/fragment-prior terms
         let mut ours_rootloss = 0.0; // root_loss_score, cumulative loss from the precursor
-        let mut ours_edge = 0.0;     // edge_score, the loss scorers
-        let mut ours_bonus = 0.0;    // tree-size bonus * node count
+        let mut ours_edge = 0.0; // edge_score, the loss scorers
+        let mut ours_bonus = 0.0; // tree-size bonus * node count
         for n in nodes.iter().skip(1) {
             let f = Formula::from_str(get(n, "formula").as_str().unwrap()).unwrap();
             let mz = get(n, "mz").as_f64().unwrap();
             let obs = adduct.ion_mz_to_neutral_mass(mz);
             let md = mass_deviation_score(f.exact_mass() - obs, sd(mz, sigma_ppm));
             ours_vertex += vertex_score(&f, f.exact_mass(), md, false);
-            ours_rootloss += precursor.checked_sub(&f).map_or(0.0, |l| root_loss_score(&l));
+            ours_rootloss += precursor
+                .checked_sub(&f)
+                .map_or(0.0, |l| root_loss_score(&l));
             ours_bonus += bonus;
         }
         for e in edges {
@@ -250,7 +266,9 @@ fn main() {
             let obs = adduct.ion_mz_to_neutral_mass(peak_mz);
             let md = mass_deviation_score(f.exact_mass() - obs, sd(peak_mz, sigma_ppm));
             sir_vertex += vertex_score(&f, f.exact_mass(), md, false);
-            sir_rootloss += precursor.checked_sub(&f).map_or(0.0, |l| root_loss_score(&l));
+            sir_rootloss += precursor
+                .checked_sub(&f)
+                .map_or(0.0, |l| root_loss_score(&l));
             sir_bonus += bonus;
             sir_score +=
                 fragment_weight_without_bonus(&f, peak_mz, &precursor, &adduct, sigma_ppm) + bonus;
@@ -290,38 +308,70 @@ fn main() {
         }
         if gap > 1e-6 {
             ours_higher += 1;
-            worst.push((gap, name, format!("{} vs {} nodes", nodes.len(), frags.len())));
+            worst.push((
+                gap,
+                name,
+                format!("{} vs {} nodes", nodes.len(), frags.len()),
+            ));
         } else if gap < -1e-6 {
             sirius_higher += 1;
-            worst.push((gap, name, format!("{} vs {} nodes", nodes.len(), frags.len())));
+            worst.push((
+                gap,
+                name,
+                format!("{} vs {} nodes", nodes.len(), frags.len()),
+            ));
         } else {
             tied += 1;
         }
     }
 
-    println!("mirror validation: {validated} reproduced our own total_score, {validation_failed} did not");
+    println!(
+        "mirror validation: {validated} reproduced our own total_score, {validation_failed} did not"
+    );
     println!("SIRIUS trees not representable in our graph: {not_representable}");
-    println!("  peak/tolerance mismatch {missing_vertex}, fragment rejected by our rules {rejected_fragment}, loss rejected {rejected_loss}, unparseable edge {missing_edge}");
+    println!(
+        "  peak/tolerance mismatch {missing_vertex}, fragment rejected by our rules {rejected_fragment}, loss rejected {rejected_loss}, unparseable edge {missing_edge}"
+    );
     println!("of the representable ones, under OUR objective:");
     println!("  our tree scores higher:    {ours_higher}");
-    println!("  SIRIUS's tree scores higher: {sirius_higher}   <-- any of these means our solver is not exact");
+    println!(
+        "  SIRIUS's tree scores higher: {sirius_higher}   <-- any of these means our solver is not exact"
+    );
     println!("  tied:                      {tied}");
     if !gaps.is_empty() {
         let mut g = gaps.clone();
         g.sort_by(f64::total_cmp);
         let mean = g.iter().sum::<f64>() / g.len() as f64;
-        println!("  score gap (ours - SIRIUS): mean {mean:+.3}  median {:+.3}  min {:+.3}  max {:+.3}",
-                 g[g.len() / 2], g[0], g[g.len() - 1]);
+        println!(
+            "  score gap (ours - SIRIUS): mean {mean:+.3}  median {:+.3}  min {:+.3}  max {:+.3}",
+            g[g.len() / 2],
+            g[0],
+            g[g.len() - 1]
+        );
     }
     if differing > 0 {
         let n = differing as f64;
         println!("\nwhere the gap comes from, averaged over the {differing} differing spectra:");
-        println!("  vertex_score  (mass dev + fragment priors) {:+8.3}", d_vertex / n);
-        println!("  root_loss_score (cumulative loss)          {:+8.3}", d_rootloss / n);
-        println!("  edge_score    (the loss scorers)           {:+8.3}", d_edge / n);
-        println!("  tree-size bonus * node count               {:+8.3}", d_bonus / n);
-        println!("  ------------------------------------------ {:+8.3}",
-                 (d_vertex + d_rootloss + d_edge + d_bonus) / n);
+        println!(
+            "  vertex_score  (mass dev + fragment priors) {:+8.3}",
+            d_vertex / n
+        );
+        println!(
+            "  root_loss_score (cumulative loss)          {:+8.3}",
+            d_rootloss / n
+        );
+        println!(
+            "  edge_score    (the loss scorers)           {:+8.3}",
+            d_edge / n
+        );
+        println!(
+            "  tree-size bonus * node count               {:+8.3}",
+            d_bonus / n
+        );
+        println!(
+            "  ------------------------------------------ {:+8.3}",
+            (d_vertex + d_rootloss + d_edge + d_bonus) / n
+        );
     }
     worst.sort_by(|a, b| b.0.abs().total_cmp(&a.0.abs()));
     println!("\nlargest gaps:");

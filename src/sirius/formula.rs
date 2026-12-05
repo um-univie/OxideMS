@@ -1,5 +1,5 @@
 use super::element::{
-    Element, ALL_ELEMENTS, ELEMENT_MASSES, ELEMENT_SYMBOLS, ELEMENT_VALENCES, NUM_ELEMENTS,
+    ALL_ELEMENTS, ELEMENT_MASSES, ELEMENT_SYMBOLS, ELEMENT_VALENCES, Element, NUM_ELEMENTS,
     get_element_index,
 };
 use std::fmt;
@@ -163,9 +163,12 @@ impl Formula {
     #[inline]
     pub fn dbe(&self) -> f64 {
         let halogens = self.f() + self.cl() + self.br() + self.i();
-        1.0 + self.c() as f64 + self.si() as f64
-            + 0.5 * (self.n() as f64 + self.p() as f64 + self.b() as f64
-                - self.h() as f64 - halogens as f64)
+        1.0 + self.c() as f64
+            + self.si() as f64
+            + 0.5
+                * (self.n() as f64 + self.p() as f64 + self.b() as f64
+                    - self.h() as f64
+                    - halogens as f64)
     }
 
     /// Check if self is a sub-formula of another formula (i.e. self <= other for all elements)
@@ -281,7 +284,10 @@ impl FromStr for Formula {
 
         while let Some(c) = chars.next() {
             if !c.is_ascii_uppercase() {
-                return Err(ParseFormulaError(format!("Expected uppercase element symbol, found '{}'", c)));
+                return Err(ParseFormulaError(format!(
+                    "Expected uppercase element symbol, found '{}'",
+                    c
+                )));
             }
 
             let mut symbol = String::with_capacity(2);
@@ -308,7 +314,12 @@ impl FromStr for Formula {
                 "I" => Element::I,
                 "Si" => Element::Si,
                 "B" => Element::B,
-                unknown => return Err(ParseFormulaError(format!("Unsupported or unknown element '{}'", unknown))),
+                unknown => {
+                    return Err(ParseFormulaError(format!(
+                        "Unsupported or unknown element '{}'",
+                        unknown
+                    )));
+                }
             };
 
             // Parse count digits
@@ -324,7 +335,9 @@ impl FromStr for Formula {
             let count: usize = if count_str.is_empty() {
                 1
             } else {
-                count_str.parse().map_err(|_| ParseFormulaError(format!("Invalid atom count '{}'", count_str)))?
+                count_str
+                    .parse()
+                    .map_err(|_| ParseFormulaError(format!("Invalid atom count '{}'", count_str)))?
             };
 
             let current = formula.get(el);

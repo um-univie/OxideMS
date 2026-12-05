@@ -46,7 +46,6 @@ use rayon::prelude::*;
 use std::fs::File;
 use std::io;
 
-
 /// Configuration options for [`MzmlParser`]. Mirrors
 /// [`crate::io::mgf::MgfParserConfig`]'s knobs.
 #[derive(Debug, Clone)]
@@ -208,9 +207,10 @@ impl MzmlParser {
                 Ok(Event::Start(e)) => {
                     let name = e.local_name();
                     if name.as_ref() == b"index" {
-                        in_spectrum_index = e.attributes().flatten().any(|a| {
-                            a.key.as_ref() == b"name" && a.value.as_ref() == b"spectrum"
-                        });
+                        in_spectrum_index = e
+                            .attributes()
+                            .flatten()
+                            .any(|a| a.key.as_ref() == b"name" && a.value.as_ref() == b"spectrum");
                     } else if in_spectrum_index && name.as_ref() == b"offset" {
                         in_offset_tag = true;
                     }
@@ -373,19 +373,25 @@ fn parse_spectrum_slice_quickxml(
                         match &accession_buf[..accession_len] {
                             b"MS:1000130" => polarity = 1,
                             b"MS:1000129" => polarity = -1,
-                            b"MS:1000827" if in_precursor => isolation_target = attr_value_f64(&e, b"value"),
-                            b"MS:1000828" if in_precursor => isolation_lower = attr_value_f64(&e, b"value"),
-                            b"MS:1000829" if in_precursor => isolation_upper = attr_value_f64(&e, b"value"),
-                            b"MS:1000045" if in_precursor => collision_energy = attr_value_f64(&e, b"value"),
+                            b"MS:1000827" if in_precursor => {
+                                isolation_target = attr_value_f64(&e, b"value")
+                            }
+                            b"MS:1000828" if in_precursor => {
+                                isolation_lower = attr_value_f64(&e, b"value")
+                            }
+                            b"MS:1000829" if in_precursor => {
+                                isolation_upper = attr_value_f64(&e, b"value")
+                            }
+                            b"MS:1000045" if in_precursor => {
+                                collision_energy = attr_value_f64(&e, b"value")
+                            }
                             // selected ion m/z
                             b"MS:1000744" if in_precursor => {
                                 precursor_mz = attr_value_f64(&e, b"value");
                             }
                             // charge state
                             b"MS:1000041" if in_precursor => {
-                                charge = attr_value_f64(&e, b"value")
-                                    .map(|v| v as i8)
-                                    .unwrap_or(0);
+                                charge = attr_value_f64(&e, b"value").map(|v| v as i8).unwrap_or(0);
                             }
                             // scan start time
                             b"MS:1000016" => {
@@ -519,10 +525,21 @@ fn parse_spectrum_slice_quickxml(
         if ms_level == 0 { 2 } else { ms_level },
     )?;
     if parse_metadata {
-        if polarity != 0 { record.insert_metadata("IONMODE", if polarity < 0 { "Negative" } else { "Positive" }); }
-        for (key, value) in [("ISOLATION_TARGET", isolation_target), ("ISOLATION_LOWER", isolation_lower),
-                             ("ISOLATION_UPPER", isolation_upper), ("COLLISION_ENERGY", collision_energy)] {
-            if let Some(v) = value { record.insert_metadata(key, &v.to_string()); }
+        if polarity != 0 {
+            record.insert_metadata(
+                "IONMODE",
+                if polarity < 0 { "Negative" } else { "Positive" },
+            );
+        }
+        for (key, value) in [
+            ("ISOLATION_TARGET", isolation_target),
+            ("ISOLATION_LOWER", isolation_lower),
+            ("ISOLATION_UPPER", isolation_upper),
+            ("COLLISION_ENERGY", collision_energy),
+        ] {
+            if let Some(v) = value {
+                record.insert_metadata(key, &v.to_string());
+            }
         }
     }
     Some(record)
@@ -746,10 +763,22 @@ pub fn parse_spectrum_slice_fast(
                                 // selected ion m/z
                                 b"MS:1000130" => polarity = 1,
                                 b"MS:1000129" => polarity = -1,
-                                b"MS:1000827" if in_precursor => isolation_target = find_attr(attrs, b"value").and_then(|v| fast_float::parse::<f64, _>(v).ok()),
-                                b"MS:1000828" if in_precursor => isolation_lower = find_attr(attrs, b"value").and_then(|v| fast_float::parse::<f64, _>(v).ok()),
-                                b"MS:1000829" if in_precursor => isolation_upper = find_attr(attrs, b"value").and_then(|v| fast_float::parse::<f64, _>(v).ok()),
-                                b"MS:1000045" if in_precursor => collision_energy = find_attr(attrs, b"value").and_then(|v| fast_float::parse::<f64, _>(v).ok()),
+                                b"MS:1000827" if in_precursor => {
+                                    isolation_target = find_attr(attrs, b"value")
+                                        .and_then(|v| fast_float::parse::<f64, _>(v).ok())
+                                }
+                                b"MS:1000828" if in_precursor => {
+                                    isolation_lower = find_attr(attrs, b"value")
+                                        .and_then(|v| fast_float::parse::<f64, _>(v).ok())
+                                }
+                                b"MS:1000829" if in_precursor => {
+                                    isolation_upper = find_attr(attrs, b"value")
+                                        .and_then(|v| fast_float::parse::<f64, _>(v).ok())
+                                }
+                                b"MS:1000045" if in_precursor => {
+                                    collision_energy = find_attr(attrs, b"value")
+                                        .and_then(|v| fast_float::parse::<f64, _>(v).ok())
+                                }
                                 b"MS:1000744" if in_precursor => {
                                     precursor_mz = find_attr(attrs, b"value")
                                         .and_then(|v| std::str::from_utf8(v).ok())
@@ -823,8 +852,7 @@ pub fn parse_spectrum_slice_fast(
                     }
                     b"binary" if !self_closing => {
                         let text_start = gt + 1;
-                        let Some(rel_end) = memmem::find(&slice[text_start..], b"</binary>")
-                        else {
+                        let Some(rel_end) = memmem::find(&slice[text_start..], b"</binary>") else {
                             // Unterminated <binary> -- malformed input, same
                             // treatment quick_xml gives a broken document.
                             return None;
@@ -841,7 +869,10 @@ pub fn parse_spectrum_slice_fast(
                                 ArrayKind::Mz => {
                                     if current_numpress != Numpress::None {
                                         if let Ok(raw) = decode_binary_bytes(
-                                            text, current_compressed, Precision::F64, None,
+                                            text,
+                                            current_compressed,
+                                            Precision::F64,
+                                            None,
                                         ) {
                                             mz_array = numpress_decode(current_numpress, &raw);
                                         }
@@ -857,7 +888,10 @@ pub fn parse_spectrum_slice_fast(
                                 ArrayKind::Intensity => {
                                     if current_numpress != Numpress::None {
                                         if let Ok(raw) = decode_binary_bytes(
-                                            text, current_compressed, Precision::F32, None,
+                                            text,
+                                            current_compressed,
+                                            Precision::F32,
+                                            None,
                                         ) {
                                             intensity_array = numpress::decode_pic(&raw)
                                                 .into_iter()
@@ -900,10 +934,21 @@ pub fn parse_spectrum_slice_fast(
         if ms_level == 0 { 2 } else { ms_level },
     )?;
     if parse_metadata {
-        if polarity != 0 { record.insert_metadata("IONMODE", if polarity < 0 { "Negative" } else { "Positive" }); }
-        for (key, value) in [("ISOLATION_TARGET", isolation_target), ("ISOLATION_LOWER", isolation_lower),
-                             ("ISOLATION_UPPER", isolation_upper), ("COLLISION_ENERGY", collision_energy)] {
-            if let Some(v) = value { record.insert_metadata(key, &v.to_string()); }
+        if polarity != 0 {
+            record.insert_metadata(
+                "IONMODE",
+                if polarity < 0 { "Negative" } else { "Positive" },
+            );
+        }
+        for (key, value) in [
+            ("ISOLATION_TARGET", isolation_target),
+            ("ISOLATION_LOWER", isolation_lower),
+            ("ISOLATION_UPPER", isolation_upper),
+            ("COLLISION_ENERGY", collision_energy),
+        ] {
+            if let Some(v) = value {
+                record.insert_metadata(key, &v.to_string());
+            }
         }
     }
     Some(record)
@@ -1294,16 +1339,27 @@ mod tests {
     #[test]
     fn missing_charge_is_only_recovered_from_isotope_evidence() {
         let no_charge = |peaks: &[f64]| {
-            synthetic_spectrum_xml(7, 500.0, 1, 0.2, peaks, &vec![10.0; peaks.len()])
-                .replace(r#"<cvParam accession="MS:1000041" name="charge state" value="1"/>"#, "")
+            synthetic_spectrum_xml(7, 500.0, 1, 0.2, peaks, &vec![10.0; peaks.len()]).replace(
+                r#"<cvParam accession="MS:1000041" name="charge state" value="1"/>"#,
+                "",
+            )
         };
-        let negative = |xml: String| xml.replace("<precursorList", "<cvParam accession=\"MS:1000129\"/><precursorList");
+        let negative = |xml: String| {
+            xml.replace(
+                "<precursorList",
+                "<cvParam accession=\"MS:1000129\"/><precursorList",
+            )
+        };
         let plain = no_charge(&[120.0, 250.0]);
         assert!(!plain.contains("MS:1000041"));
         let z2 = no_charge(&[120.0, 500.5017]);
         for parser in [parse_spectrum_slice_fast, parse_spectrum_slice_quickxml] {
             for parse_metadata in [true, false] {
-                let charge = |xml: &str| parser(xml.as_bytes(), 7, parse_metadata).unwrap().get_charge();
+                let charge = |xml: &str| {
+                    parser(xml.as_bytes(), 7, parse_metadata)
+                        .unwrap()
+                        .get_charge()
+                };
                 assert_eq!(charge(&plain), 0);
                 assert_eq!(charge(&negative(plain.clone())), 0);
                 assert_eq!(charge(&z2), 2);
@@ -1445,7 +1501,14 @@ mod tests {
 
     #[test]
     fn indexed_synthetic_file_parses_correctly() {
-        let s1 = synthetic_spectrum_xml(101, 500.25, 2, 12.5, &[100.1, 200.2, 300.3], &[10.0, 999.0, 50.0]);
+        let s1 = synthetic_spectrum_xml(
+            101,
+            500.25,
+            2,
+            12.5,
+            &[100.1, 200.2, 300.3],
+            &[10.0, 999.0, 50.0],
+        );
         let s2 = synthetic_spectrum_xml(102, 611.30, 1, 13.0, &[150.5, 250.6], &[20.0, 30.0]);
         let doc = wrap_indexed_mzml(&[s1, s2]);
 
@@ -1590,7 +1653,12 @@ mod tests {
             assert_eq!(a.get_metadata("SCANS"), b.get_metadata("SCANS"));
             assert_eq!(a.peaks().len(), b.peaks().len());
             for (pa, pb) in a.peaks().iter().zip(b.peaks().iter()) {
-                assert!((pa.mz - pb.mz).abs() < 1e-9, "mz mismatch: {} vs {}", pa.mz, pb.mz);
+                assert!(
+                    (pa.mz - pb.mz).abs() < 1e-9,
+                    "mz mismatch: {} vs {}",
+                    pa.mz,
+                    pb.mz
+                );
                 assert!(
                     (pa.intensity - pb.intensity).abs() < 1e-4,
                     "intensity mismatch: {} vs {}",
@@ -1609,12 +1677,22 @@ mod tests {
     /// not just "the default happens to work".
     #[test]
     fn fast_and_quickxml_tokenizers_agree_on_synthetic_files() {
-        let s1 = synthetic_spectrum_xml(101, 500.25, 2, 12.5, &[100.1, 200.2, 300.3], &[10.0, 999.0, 50.0]);
+        let s1 = synthetic_spectrum_xml(
+            101,
+            500.25,
+            2,
+            12.5,
+            &[100.1, 200.2, 300.3],
+            &[10.0, 999.0, 50.0],
+        );
         let s2 = synthetic_spectrum_xml(102, 611.30, 1, 13.0, &[150.5, 250.6], &[20.0, 30.0]);
         let doc = wrap_indexed_mzml(&[s1, s2]);
 
         let dir = std::env::temp_dir();
-        let path = dir.join(format!("oxidems_test_tokenizer_cmp_{}.mzML", std::process::id()));
+        let path = dir.join(format!(
+            "oxidems_test_tokenizer_cmp_{}.mzML",
+            std::process::id()
+        ));
         std::fs::write(&path, &doc).unwrap();
 
         let mut fast_parser = MzmlParser::new(MzmlParserConfig {
@@ -1796,7 +1874,9 @@ mod numpress {
             if di == data.len() - 1 && half && (data[di] & 0x0f) == 0 {
                 break;
             }
-            let Some(diff) = decode_int(data, &mut di, &mut half) else { break };
+            let Some(diff) = decode_int(data, &mut di, &mut half) else {
+                break;
+            };
             let n = out.len();
             // Two previous values, in fixed point, extrapolated linearly.
             let a = (out[n - 1] * fixed).round();
@@ -1857,7 +1937,9 @@ mod numpress {
             let mut nibbles = Vec::new();
             let init = x & 0xf000_0000;
             let l = if init == 0 {
-                (0..8).find(|i| (x & (0xf000_0000u32 >> (4 * i))) != 0).unwrap_or(8)
+                (0..8)
+                    .find(|i| (x & (0xf000_0000u32 >> (4 * i))) != 0)
+                    .unwrap_or(8)
             } else if init == 0xf000_0000 {
                 (0..8)
                     .find(|i| {
@@ -1912,7 +1994,10 @@ mod numpress {
             assert_eq!(got.len(), vals.len());
             for (g, w) in got.iter().zip(vals.iter()) {
                 // 16 bits over a log scale: relative, not absolute, precision.
-                assert!((g - w).abs() <= (w.abs() * 1e-3).max(1e-3), "got {g} want {w}");
+                assert!(
+                    (g - w).abs() <= (w.abs() * 1e-3).max(1e-3),
+                    "got {g} want {w}"
+                );
             }
         }
 

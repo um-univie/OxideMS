@@ -43,7 +43,6 @@ fn main() {
             t0.elapsed().as_secs_f64()
         );
 
-
         // At eps=0.5 (the tuned preset value), also pull a real matched pair
         // for the mirror plot: the two largest members of the biggest
         // multi-spectrum cluster.

@@ -10,7 +10,9 @@
 use oxidems_lib::io::mgf::MgfParser;
 use oxidems_lib::sirius::adduct::Adduct;
 use oxidems_lib::sirius::fingerprint::{FingerprintPredictor, StructureDatabase};
-use oxidems_lib::sirius::workflow::{AdductSearchStrategy, SiriusClusteringWorkflow, SiriusWorkflowConfig, WorkflowPreset};
+use oxidems_lib::sirius::workflow::{
+    AdductSearchStrategy, SiriusClusteringWorkflow, SiriusWorkflowConfig, WorkflowPreset,
+};
 use oxidems_lib::workflow::MassTolerance;
 use rayon::prelude::*;
 use std::path::Path;
@@ -55,7 +57,11 @@ fn run_evaluation(
             if let Some(annotation) = ann {
                 if let Some(top_cand) = annotation.top_candidate() {
                     if let Some(top_struct) = top_cand.structural_candidates.first() {
-                        return Some((top_struct.name.clone(), top_struct.tanimoto_similarity, elapsed_ms));
+                        return Some((
+                            top_struct.name.clone(),
+                            top_struct.tanimoto_similarity,
+                            elapsed_ms,
+                        ));
                     }
                     return Some(("No DB Match".to_string(), 0.0, elapsed_ms));
                 }
@@ -80,7 +86,11 @@ fn run_evaluation(
     }
 
     let match_percentage = (matched_structures as f64 / total_spectra.max(1) as f64) * 100.0;
-    let avg_tanimoto = if matched_structures > 0 { sum_tanimoto / matched_structures as f32 } else { 0.0 };
+    let avg_tanimoto = if matched_structures > 0 {
+        sum_tanimoto / matched_structures as f32
+    } else {
+        0.0
+    };
     let avg_latency_ms = sum_latency / total_spectra.max(1) as f64;
     let throughput_spec_s = total_spectra as f64 / wall_time_s.max(0.001);
 
@@ -116,7 +126,10 @@ fn main() {
             .expect("Failed to load PubChem .oxdb");
         let added_structs = pc_db.total_structures;
         for (f, mut entries) in pc_db.entries_by_formula {
-            db.entries_by_formula.entry(f).or_default().append(&mut entries);
+            db.entries_by_formula
+                .entry(f)
+                .or_default()
+                .append(&mut entries);
         }
         db.total_structures += added_structs;
     }
@@ -128,7 +141,9 @@ fn main() {
 
     // 2. Load Evaluation Datasets
     let mut parser = MgfParser::default();
-    let gnps_records = parser.parse_file("test_files/gnps_eval_100.mgf").expect("Failed to parse GNPS MGF");
+    let gnps_records = parser
+        .parse_file("test_files/gnps_eval_100.mgf")
+        .expect("Failed to parse GNPS MGF");
     let orbitrap_records: Vec<_> = parser
         .parse_file("test_files/test2.mgf")
         .expect("Failed to parse Orbitrap MGF")
@@ -150,14 +165,27 @@ fn main() {
         ..Default::default()
     };
 
-    println!("=========================================================================================================================");
-    println!("                                   GNPS Diverse Standards Matrix Evaluation (99 spectra)                                 ");
-    println!("=========================================================================================================================");
+    println!(
+        "========================================================================================================================="
+    );
+    println!(
+        "                                   GNPS Diverse Standards Matrix Evaluation (99 spectra)                                 "
+    );
+    println!(
+        "========================================================================================================================="
+    );
     println!(
         "{:<38} | {:<12} | {:<10} | {:<14} | {:<11} | {:<14}",
-        "Strategy Configuration", "Matched Rate", "Mean Tanim", "CPU Latency", "Batch Time", "Throughput"
+        "Strategy Configuration",
+        "Matched Rate",
+        "Mean Tanim",
+        "CPU Latency",
+        "Batch Time",
+        "Throughput"
     );
-    println!("-------------------------------------------------------------------------------------------------------------------------");
+    println!(
+        "-------------------------------------------------------------------------------------------------------------------------"
+    );
 
     // [1] Baseline: Single Adduct [M+H]+, CHNOPS only
     {
@@ -170,13 +198,29 @@ fn main() {
         cfg_neg.adduct = Adduct::deprotonated();
         cfg_neg.adduct_search_strategy = AdductSearchStrategy::Single(Adduct::deprotonated());
 
-        let wf_pos = SiriusClusteringWorkflow::new(cfg_pos).with_fingerprint_predictor(predictor.clone()).with_structure_database(db.clone());
-        let wf_neg = SiriusClusteringWorkflow::new(cfg_neg).with_fingerprint_predictor(predictor.clone()).with_structure_database(db.clone());
+        let wf_pos = SiriusClusteringWorkflow::new(cfg_pos)
+            .with_fingerprint_predictor(predictor.clone())
+            .with_structure_database(db.clone());
+        let wf_neg = SiriusClusteringWorkflow::new(cfg_neg)
+            .with_fingerprint_predictor(predictor.clone())
+            .with_structure_database(db.clone());
 
-        let s = run_evaluation("[1] Single Adduct, CHNOPS (Baseline)", &wf_pos, &wf_neg, &gnps_records);
+        let s = run_evaluation(
+            "[1] Single Adduct, CHNOPS (Baseline)",
+            &wf_pos,
+            &wf_neg,
+            &gnps_records,
+        );
         println!(
             "{:<38} | {:>2}/{:<2} ({:>5.1}%) | {:<10.3} | {:>8.2} ms/sp | {:>7.2} s   | {:>6.1} spec/s",
-            s.name, s.matched_structures, s.total_spectra, s.match_percentage, s.avg_tanimoto, s.avg_latency_ms, s.wall_time_s, s.throughput_spec_s
+            s.name,
+            s.matched_structures,
+            s.total_spectra,
+            s.match_percentage,
+            s.avg_tanimoto,
+            s.avg_latency_ms,
+            s.wall_time_s,
+            s.throughput_spec_s
         );
     }
 
@@ -191,13 +235,29 @@ fn main() {
         cfg_neg.adduct = Adduct::deprotonated();
         cfg_neg.adduct_search_strategy = AdductSearchStrategy::Single(Adduct::deprotonated());
 
-        let wf_pos = SiriusClusteringWorkflow::new(cfg_pos).with_fingerprint_predictor(predictor.clone()).with_structure_database(db.clone());
-        let wf_neg = SiriusClusteringWorkflow::new(cfg_neg).with_fingerprint_predictor(predictor.clone()).with_structure_database(db.clone());
+        let wf_pos = SiriusClusteringWorkflow::new(cfg_pos)
+            .with_fingerprint_predictor(predictor.clone())
+            .with_structure_database(db.clone());
+        let wf_neg = SiriusClusteringWorkflow::new(cfg_neg)
+            .with_fingerprint_predictor(predictor.clone())
+            .with_structure_database(db.clone());
 
-        let s = run_evaluation("[2] Single Adduct + Halogens (Cl,Br)", &wf_pos, &wf_neg, &gnps_records);
+        let s = run_evaluation(
+            "[2] Single Adduct + Halogens (Cl,Br)",
+            &wf_pos,
+            &wf_neg,
+            &gnps_records,
+        );
         println!(
             "{:<38} | {:>2}/{:<2} ({:>5.1}%) | {:<10.3} | {:>8.2} ms/sp | {:>7.2} s   | {:>6.1} spec/s",
-            s.name, s.matched_structures, s.total_spectra, s.match_percentage, s.avg_tanimoto, s.avg_latency_ms, s.wall_time_s, s.throughput_spec_s
+            s.name,
+            s.matched_structures,
+            s.total_spectra,
+            s.match_percentage,
+            s.avg_tanimoto,
+            s.avg_latency_ms,
+            s.wall_time_s,
+            s.throughput_spec_s
         );
     }
 
@@ -210,13 +270,24 @@ fn main() {
         let mut cfg_neg = cfg_pos.clone();
         cfg_neg.adduct_search_strategy = AdductSearchStrategy::AutoNegative;
 
-        let wf_pos = SiriusClusteringWorkflow::new(cfg_pos).with_fingerprint_predictor(predictor.clone()).with_structure_database(db.clone());
-        let wf_neg = SiriusClusteringWorkflow::new(cfg_neg).with_fingerprint_predictor(predictor.clone()).with_structure_database(db.clone());
+        let wf_pos = SiriusClusteringWorkflow::new(cfg_pos)
+            .with_fingerprint_predictor(predictor.clone())
+            .with_structure_database(db.clone());
+        let wf_neg = SiriusClusteringWorkflow::new(cfg_neg)
+            .with_fingerprint_predictor(predictor.clone())
+            .with_structure_database(db.clone());
 
         let s = run_evaluation("[3] Multi-Adduct, CHNOPS", &wf_pos, &wf_neg, &gnps_records);
         println!(
             "{:<38} | {:>2}/{:<2} ({:>5.1}%) | {:<10.3} | {:>8.2} ms/sp | {:>7.2} s   | {:>6.1} spec/s",
-            s.name, s.matched_structures, s.total_spectra, s.match_percentage, s.avg_tanimoto, s.avg_latency_ms, s.wall_time_s, s.throughput_spec_s
+            s.name,
+            s.matched_structures,
+            s.total_spectra,
+            s.match_percentage,
+            s.avg_tanimoto,
+            s.avg_latency_ms,
+            s.wall_time_s,
+            s.throughput_spec_s
         );
     }
 
@@ -229,25 +300,56 @@ fn main() {
         let mut cfg_neg = cfg_pos.clone();
         cfg_neg.adduct_search_strategy = AdductSearchStrategy::AutoNegative;
 
-        let wf_pos = SiriusClusteringWorkflow::new(cfg_pos).with_fingerprint_predictor(predictor.clone()).with_structure_database(db.clone());
-        let wf_neg = SiriusClusteringWorkflow::new(cfg_neg).with_fingerprint_predictor(predictor.clone()).with_structure_database(db.clone());
+        let wf_pos = SiriusClusteringWorkflow::new(cfg_pos)
+            .with_fingerprint_predictor(predictor.clone())
+            .with_structure_database(db.clone());
+        let wf_neg = SiriusClusteringWorkflow::new(cfg_neg)
+            .with_fingerprint_predictor(predictor.clone())
+            .with_structure_database(db.clone());
 
-        let s = run_evaluation("[4] Multi-Adduct + Halogens (Full)", &wf_pos, &wf_neg, &gnps_records);
+        let s = run_evaluation(
+            "[4] Multi-Adduct + Halogens (Full)",
+            &wf_pos,
+            &wf_neg,
+            &gnps_records,
+        );
         println!(
             "{:<38} | {:>2}/{:<2} ({:>5.1}%) | {:<10.3} | {:>8.2} ms/sp | {:>7.2} s   | {:>6.1} spec/s",
-            s.name, s.matched_structures, s.total_spectra, s.match_percentage, s.avg_tanimoto, s.avg_latency_ms, s.wall_time_s, s.throughput_spec_s
+            s.name,
+            s.matched_structures,
+            s.total_spectra,
+            s.match_percentage,
+            s.avg_tanimoto,
+            s.avg_latency_ms,
+            s.wall_time_s,
+            s.throughput_spec_s
         );
     }
-    println!("=========================================================================================================================\n");
+    println!(
+        "=========================================================================================================================\n"
+    );
 
-    println!("=========================================================================================================================");
-    println!("                                Orbitrap ID-X Real Metabolomics Matrix Evaluation (45 spectra)                            ");
-    println!("=========================================================================================================================");
+    println!(
+        "========================================================================================================================="
+    );
+    println!(
+        "                                Orbitrap ID-X Real Metabolomics Matrix Evaluation (45 spectra)                            "
+    );
+    println!(
+        "========================================================================================================================="
+    );
     println!(
         "{:<38} | {:<12} | {:<10} | {:<14} | {:<11} | {:<14}",
-        "Strategy Configuration", "Matched Rate", "Mean Tanim", "CPU Latency", "Batch Time", "Throughput"
+        "Strategy Configuration",
+        "Matched Rate",
+        "Mean Tanim",
+        "CPU Latency",
+        "Batch Time",
+        "Throughput"
     );
-    println!("-------------------------------------------------------------------------------------------------------------------------");
+    println!(
+        "-------------------------------------------------------------------------------------------------------------------------"
+    );
 
     // [1] Orbitrap Baseline
     {
@@ -260,13 +362,29 @@ fn main() {
         cfg_neg.adduct = Adduct::deprotonated();
         cfg_neg.adduct_search_strategy = AdductSearchStrategy::Single(Adduct::deprotonated());
 
-        let wf_pos = SiriusClusteringWorkflow::new(cfg_pos).with_fingerprint_predictor(predictor.clone()).with_structure_database(db.clone());
-        let wf_neg = SiriusClusteringWorkflow::new(cfg_neg).with_fingerprint_predictor(predictor.clone()).with_structure_database(db.clone());
+        let wf_pos = SiriusClusteringWorkflow::new(cfg_pos)
+            .with_fingerprint_predictor(predictor.clone())
+            .with_structure_database(db.clone());
+        let wf_neg = SiriusClusteringWorkflow::new(cfg_neg)
+            .with_fingerprint_predictor(predictor.clone())
+            .with_structure_database(db.clone());
 
-        let s = run_evaluation("[1] Single Adduct, CHNOPS (Baseline)", &wf_pos, &wf_neg, &orbitrap_records);
+        let s = run_evaluation(
+            "[1] Single Adduct, CHNOPS (Baseline)",
+            &wf_pos,
+            &wf_neg,
+            &orbitrap_records,
+        );
         println!(
             "{:<38} | {:>2}/{:<2} ({:>5.1}%) | {:<10.3} | {:>8.2} ms/sp | {:>7.2} s   | {:>6.1} spec/s",
-            s.name, s.matched_structures, s.total_spectra, s.match_percentage, s.avg_tanimoto, s.avg_latency_ms, s.wall_time_s, s.throughput_spec_s
+            s.name,
+            s.matched_structures,
+            s.total_spectra,
+            s.match_percentage,
+            s.avg_tanimoto,
+            s.avg_latency_ms,
+            s.wall_time_s,
+            s.throughput_spec_s
         );
     }
 
@@ -279,14 +397,32 @@ fn main() {
         let mut cfg_neg = cfg_pos.clone();
         cfg_neg.adduct_search_strategy = AdductSearchStrategy::AutoNegative;
 
-        let wf_pos = SiriusClusteringWorkflow::new(cfg_pos).with_fingerprint_predictor(predictor.clone()).with_structure_database(db.clone());
-        let wf_neg = SiriusClusteringWorkflow::new(cfg_neg).with_fingerprint_predictor(predictor.clone()).with_structure_database(db.clone());
+        let wf_pos = SiriusClusteringWorkflow::new(cfg_pos)
+            .with_fingerprint_predictor(predictor.clone())
+            .with_structure_database(db.clone());
+        let wf_neg = SiriusClusteringWorkflow::new(cfg_neg)
+            .with_fingerprint_predictor(predictor.clone())
+            .with_structure_database(db.clone());
 
-        let s = run_evaluation("[4] Multi-Adduct + Halogens (Full)", &wf_pos, &wf_neg, &orbitrap_records);
+        let s = run_evaluation(
+            "[4] Multi-Adduct + Halogens (Full)",
+            &wf_pos,
+            &wf_neg,
+            &orbitrap_records,
+        );
         println!(
             "{:<38} | {:>2}/{:<2} ({:>5.1}%) | {:<10.3} | {:>8.2} ms/sp | {:>7.2} s   | {:>6.1} spec/s",
-            s.name, s.matched_structures, s.total_spectra, s.match_percentage, s.avg_tanimoto, s.avg_latency_ms, s.wall_time_s, s.throughput_spec_s
+            s.name,
+            s.matched_structures,
+            s.total_spectra,
+            s.match_percentage,
+            s.avg_tanimoto,
+            s.avg_latency_ms,
+            s.wall_time_s,
+            s.throughput_spec_s
         );
     }
-    println!("=========================================================================================================================");
+    println!(
+        "========================================================================================================================="
+    );
 }

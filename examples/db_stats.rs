@@ -10,7 +10,11 @@ fn main() {
     // two differ: a vocabulary counted on MoNA covers only 88 % of ECFP4 occurrences in
     // the candidate structures, against 95 % in its own corpus.
     let args: Vec<String> = std::env::args().collect();
-    let out = args.iter().position(|a| a == "--smiles").and_then(|i| args.get(i + 1)).cloned();
+    let out = args
+        .iter()
+        .position(|a| a == "--smiles")
+        .and_then(|i| args.get(i + 1))
+        .cloned();
     let mut sink = out.as_ref().map(|p| {
         std::io::BufWriter::new(std::fs::File::create(p).expect("create --smiles output"))
     });
@@ -32,8 +36,15 @@ fn main() {
                         }
                     }
                 }
-                println!("{path}: {} structures{}", db.total_structures,
-                         if n > 0 { format!(", {n} written") } else { String::new() });
+                println!(
+                    "{path}: {} structures{}",
+                    db.total_structures,
+                    if n > 0 {
+                        format!(", {n} written")
+                    } else {
+                        String::new()
+                    }
+                );
             }
             Err(e) => println!("{path}: failed to load: {e}"),
         }

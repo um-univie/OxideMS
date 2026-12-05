@@ -125,11 +125,7 @@ pub fn structure_key(smiles: &str) -> Option<String> {
         .unwrap_or(&canonical)
         .to_string();
 
-    if key.is_empty() {
-        None
-    } else {
-        Some(key)
-    }
+    if key.is_empty() { None } else { Some(key) }
 }
 
 /// A content key identifying one measured spectrum.
@@ -142,7 +138,10 @@ pub fn structure_key(smiles: &str) -> Option<String> {
 /// re-processed copy whose peak list was filtered differently — [`structure_key`]
 /// exclusion is what covers that case, and the two are meant to be used together.
 pub fn spectrum_key(precursor_mz: f64, peaks: &[Peak]) -> u64 {
-    let mut mzs: Vec<i64> = peaks.iter().map(|p| (p.mz * 1000.0).round() as i64).collect();
+    let mut mzs: Vec<i64> = peaks
+        .iter()
+        .map(|p| (p.mz * 1000.0).round() as i64)
+        .collect();
     mzs.sort_unstable();
     mzs.dedup();
 
@@ -200,7 +199,8 @@ impl DatasetManifest {
 
     /// Whether this dataset contains the given spectrum, under [`spectrum_key`].
     pub fn contains_spectrum(&self, precursor_mz: f64, peaks: &[Peak]) -> bool {
-        self.spectrum_keys.contains(&spectrum_key(precursor_mz, peaks))
+        self.spectrum_keys
+            .contains(&spectrum_key(precursor_mz, peaks))
     }
 
     /// Whether a candidate benchmark record overlaps this dataset in either sense.
@@ -301,12 +301,7 @@ mod tests {
     use super::*;
 
     fn peaks(mzs: &[f64]) -> Vec<Peak> {
-        mzs.iter()
-            .map(|&mz| Peak {
-                mz,
-                intensity: 1.0,
-            })
-            .collect()
+        mzs.iter().map(|&mz| Peak { mz, intensity: 1.0 }).collect()
     }
 
     #[test]
@@ -338,9 +333,21 @@ mod tests {
             }
         }
         let frac = |c: usize| c as f64 / n as f64;
-        assert!((frac(counts.1) - 0.10).abs() < 0.02, "validation {}", frac(counts.1));
-        assert!((frac(counts.2) - 0.10).abs() < 0.02, "test {}", frac(counts.2));
-        assert!((frac(counts.0) - 0.80).abs() < 0.03, "train {}", frac(counts.0));
+        assert!(
+            (frac(counts.1) - 0.10).abs() < 0.02,
+            "validation {}",
+            frac(counts.1)
+        );
+        assert!(
+            (frac(counts.2) - 0.10).abs() < 0.02,
+            "test {}",
+            frac(counts.2)
+        );
+        assert!(
+            (frac(counts.0) - 0.80).abs() < 0.03,
+            "train {}",
+            frac(counts.0)
+        );
     }
 
     #[test]
@@ -394,7 +401,10 @@ mod tests {
         ] {
             let a = structure_key(with_stereo).expect("parses");
             let b = structure_key(without).expect("parses");
-            assert_eq!(a, b, "{with_stereo} and {without} are the same 2D structure");
+            assert_eq!(
+                a, b,
+                "{with_stereo} and {without} are the same 2D structure"
+            );
         }
     }
 
@@ -456,7 +466,10 @@ mod tests {
         assert!(!manifest.contains_spectrum(96.05, &p));
 
         // A benchmark record overlaps if either check fires.
-        assert!(manifest.overlaps("CCO", 95.05, &p), "spectrum reuse must be caught");
+        assert!(
+            manifest.overlaps("CCO", 95.05, &p),
+            "spectrum reuse must be caught"
+        );
         assert!(
             manifest.overlaps("C1=CC=CC=C1O", 500.0, &peaks(&[1.0])),
             "structure reuse must be caught"

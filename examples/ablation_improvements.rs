@@ -57,7 +57,11 @@ fn build_ground_truth() -> HashMap<&'static str, (&'static str, &'static str)> {
 
 /// Prepare clean peaks from a record (standard decontamination pipeline)
 fn clean_spectrum(peaks: &[Peak], precursor_mz: f64, max_peaks: usize) -> Vec<Peak> {
-    let max_int = peaks.iter().map(|p| p.intensity).fold(0.0f32, f32::max).max(1e-6);
+    let max_int = peaks
+        .iter()
+        .map(|p| p.intensity)
+        .fold(0.0f32, f32::max)
+        .max(1e-6);
     let mut clean: Vec<Peak> = peaks
         .iter()
         .filter(|p| (p.intensity / max_int) >= 0.005)
@@ -76,7 +80,7 @@ struct SpecResult {
     name: String,
     true_formula: Formula,
     predicted_formula: Formula,
-    rank: usize,          // 1-indexed rank of true formula (999 if not found)
+    rank: usize, // 1-indexed rank of true formula (999 if not found)
     top1_score: f64,
     top2_score: f64,
     score_gap: f64,
@@ -85,7 +89,7 @@ struct SpecResult {
     total_peaks: usize,
     n_candidates: usize,
     time_ms: f64,
-    oracle_hit: bool,     // was true formula in candidate list at all?
+    oracle_hit: bool, // was true formula in candidate list at all?
 }
 
 /// Aggregate metrics over a set of spectrum results
@@ -111,7 +115,11 @@ impl AggregateMetrics {
         let top5 = results.iter().filter(|r| r.rank <= 5).count();
         let oracle = results.iter().filter(|r| r.oracle_hit).count();
         let mean_score_gap = results.iter().map(|r| r.score_gap).sum::<f64>() / n.max(1) as f64;
-        let mean_explained = results.iter().map(|r| r.explained_intensity as f64).sum::<f64>() / n.max(1) as f64;
+        let mean_explained = results
+            .iter()
+            .map(|r| r.explained_intensity as f64)
+            .sum::<f64>()
+            / n.max(1) as f64;
         let total_time: f64 = results.iter().map(|r| r.time_ms).sum();
         let mean_time = total_time / n.max(1) as f64;
         Self {
@@ -130,9 +138,12 @@ impl AggregateMetrics {
 
     fn print(&self) {
         let pct = |x: usize| (x as f64 / self.n.max(1) as f64) * 100.0;
-        println!("  {:<36} | Top-1: {:>5.1}% ({:>2}/{:>2}) | Top-3: {:>5.1}% | Top-5: {:>5.1}% | Oracle: {:>5.1}% | ScoreGap: {:>5.2} | ExplInt: {:>5.1}% | {:.2} ms/sp",
+        println!(
+            "  {:<36} | Top-1: {:>5.1}% ({:>2}/{:>2}) | Top-3: {:>5.1}% | Top-5: {:>5.1}% | Oracle: {:>5.1}% | ScoreGap: {:>5.2} | ExplInt: {:>5.1}% | {:.2} ms/sp",
             self.label,
-            pct(self.top1), self.top1, self.n,
+            pct(self.top1),
+            self.top1,
+            self.n,
             pct(self.top3),
             pct(self.top5),
             pct(self.oracle),
@@ -226,11 +237,14 @@ fn run_evaluation(
         // Generate candidates - use element profile matching ground truth
         let has_s = true_formula.s() > 0;
         let has_p = true_formula.p() > 0;
-        let has_halogens = true_formula.cl() > 0 || true_formula.br() > 0
-            || true_formula.f() > 0 || true_formula.i() > 0;
+        let has_halogens = true_formula.cl() > 0
+            || true_formula.br() > 0
+            || true_formula.f() > 0
+            || true_formula.i() > 0;
 
         // Tiered generation: generate CHNO first, then merge CHNOPS candidates
-        let mut candidate_precursors = gen_chno.generate_candidates(neutral_mass, tolerance, &rules);
+        let mut candidate_precursors =
+            gen_chno.generate_candidates(neutral_mass, tolerance, &rules);
         let chnops_cands = gen_chnops.generate_candidates(neutral_mass, tolerance, &rules);
         for c in chnops_cands {
             if !candidate_precursors.contains(&c) {
@@ -338,10 +352,10 @@ fn main() {
         "Baseline",
         &records,
         &ground_truth,
-        15.0,   // tolerance_ppm
-        15,     // max_candidates
-        30,     // max_peaks
-        15.0,   // scorer_ppm
+        15.0, // tolerance_ppm
+        15,   // max_candidates
+        30,   // max_peaks
+        15.0, // scorer_ppm
     );
     let baseline_metrics = AggregateMetrics::from_results("[A] BASELINE (defaults)", &baseline);
 
@@ -353,7 +367,7 @@ fn main() {
         &records,
         &ground_truth,
         15.0,
-        25,     // ← increased from 15
+        25, // ← increased from 15
         30,
         15.0,
     );
@@ -367,7 +381,7 @@ fn main() {
         &records,
         &ground_truth,
         15.0,
-        40,     // ← 40
+        40, // ← 40
         30,
         15.0,
     );
@@ -385,7 +399,8 @@ fn main() {
         30,
         15.0,
     );
-    let imp2c_metrics = AggregateMetrics::from_results("[D] max_candidates: 15 → 100 (oracle)", &imp2c);
+    let imp2c_metrics =
+        AggregateMetrics::from_results("[D] max_candidates: 15 → 100 (oracle)", &imp2c);
 
     // ──────────────────────────────────────────────────
     //  Improvement: Tighter tolerance (10 ppm)
@@ -394,12 +409,13 @@ fn main() {
         "Tolerance=10ppm",
         &records,
         &ground_truth,
-        10.0,   // ← tighter
+        10.0, // ← tighter
         15,
         30,
         10.0,
     );
-    let imp_tol10_metrics = AggregateMetrics::from_results("[E] tolerance: 15 → 10 ppm", &imp_tol10);
+    let imp_tol10_metrics =
+        AggregateMetrics::from_results("[E] tolerance: 15 → 10 ppm", &imp_tol10);
 
     // ──────────────────────────────────────────────────
     //  Improvement: Wider tolerance (20 ppm)
@@ -408,12 +424,13 @@ fn main() {
         "Tolerance=20ppm",
         &records,
         &ground_truth,
-        20.0,   // ← wider
+        20.0, // ← wider
         15,
         30,
         20.0,
     );
-    let imp_tol20_metrics = AggregateMetrics::from_results("[F] tolerance: 15 → 20 ppm", &imp_tol20);
+    let imp_tol20_metrics =
+        AggregateMetrics::from_results("[F] tolerance: 15 → 20 ppm", &imp_tol20);
 
     // ──────────────────────────────────────────────────
     //  Improvement: More peaks per tree (50)
@@ -424,10 +441,11 @@ fn main() {
         &ground_truth,
         15.0,
         15,
-        50,     // ← more peaks
+        50, // ← more peaks
         15.0,
     );
-    let imp_peaks50_metrics = AggregateMetrics::from_results("[G] max_peaks: 30 → 50", &imp_peaks50);
+    let imp_peaks50_metrics =
+        AggregateMetrics::from_results("[G] max_peaks: 30 → 50", &imp_peaks50);
 
     // ──────────────────────────────────────────────────
     //  Improvement: Fewer peaks per tree (20)
@@ -438,10 +456,11 @@ fn main() {
         &ground_truth,
         15.0,
         15,
-        20,     // ← fewer peaks
+        20, // ← fewer peaks
         15.0,
     );
-    let imp_peaks20_metrics = AggregateMetrics::from_results("[H] max_peaks: 30 → 20", &imp_peaks20);
+    let imp_peaks20_metrics =
+        AggregateMetrics::from_results("[H] max_peaks: 30 → 20", &imp_peaks20);
 
     // ──────────────────────────────────────────────────
     //  Combined: 25 candidates + tighter scorer
@@ -450,20 +469,27 @@ fn main() {
         "Combined: 25 cands + 10ppm scorer",
         &records,
         &ground_truth,
-        15.0,   // keep 15 ppm tolerance for generation
-        25,     // more candidates
+        15.0, // keep 15 ppm tolerance for generation
+        25,   // more candidates
         30,
-        10.0,   // tighter scorer
+        10.0, // tighter scorer
     );
-    let combined_metrics = AggregateMetrics::from_results("[I] COMBINED: 25 cands + 10ppm scorer", &combined);
+    let combined_metrics =
+        AggregateMetrics::from_results("[I] COMBINED: 25 cands + 10ppm scorer", &combined);
 
     // ──────────────────────────────────────────────────
     //  Print all results
     // ──────────────────────────────────────────────────
     println!();
-    println!("════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════");
-    println!("                                                ABLATION RESULTS SUMMARY                                                                          ");
-    println!("════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════");
+    println!(
+        "════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════"
+    );
+    println!(
+        "                                                ABLATION RESULTS SUMMARY                                                                          "
+    );
+    println!(
+        "════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════"
+    );
     println!();
 
     baseline_metrics.print();
@@ -481,7 +507,9 @@ fn main() {
     combined_metrics.print();
 
     println!();
-    println!("════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════");
+    println!(
+        "════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════"
+    );
 
     // ──────────────────────────────────────────────────
     //  Detailed failure analysis for baseline
@@ -497,12 +525,15 @@ fn main() {
     if failures.is_empty() {
         println!("  No failures! Perfect top-1 accuracy.");
     } else {
-        println!("  {:<25} | {:<14} | {:<14} | Rank | ScoreGap | Cands | Oracle | ExplInt",
-            "Compound", "True Formula", "Predicted", );
+        println!(
+            "  {:<25} | {:<14} | {:<14} | Rank | ScoreGap | Cands | Oracle | ExplInt",
+            "Compound", "True Formula", "Predicted",
+        );
         println!("  {}", "-".repeat(120));
         for r in &failures {
             let oracle_str = if r.oracle_hit { "YES" } else { "NO" };
-            println!("  {:<25} | {:<14} | {:<14} | #{:<3} | {:>8.2} | {:>5} | {:<6} | {:.1}%",
+            println!(
+                "  {:<25} | {:<14} | {:<14} | #{:<3} | {:>8.2} | {:>5} | {:<6} | {:.1}%",
                 &r.name[..r.name.len().min(25)],
                 r.true_formula.to_string(),
                 r.predicted_formula.to_string(),
@@ -524,16 +555,32 @@ fn main() {
     println!("──────────────────────────────────────────────────────");
 
     for fail in &failures {
-        let rescued_in_25 = imp2.iter().find(|r| r.name == fail.name).map(|r| r.rank).unwrap_or(999);
-        let rescued_in_40 = imp2b.iter().find(|r| r.name == fail.name).map(|r| r.rank).unwrap_or(999);
-        let rescued_in_100 = imp2c.iter().find(|r| r.name == fail.name).map(|r| r.rank).unwrap_or(999);
+        let rescued_in_25 = imp2
+            .iter()
+            .find(|r| r.name == fail.name)
+            .map(|r| r.rank)
+            .unwrap_or(999);
+        let rescued_in_40 = imp2b
+            .iter()
+            .find(|r| r.name == fail.name)
+            .map(|r| r.rank)
+            .unwrap_or(999);
+        let rescued_in_100 = imp2c
+            .iter()
+            .find(|r| r.name == fail.name)
+            .map(|r| r.rank)
+            .unwrap_or(999);
 
         if rescued_in_25 == 1 || rescued_in_40 == 1 || rescued_in_100 == 1 {
-            println!("  ✓ {} : baseline rank #{} → 25-cands #{} → 40-cands #{} → 100-cands #{}",
-                fail.name, fail.rank, rescued_in_25, rescued_in_40, rescued_in_100);
+            println!(
+                "  ✓ {} : baseline rank #{} → 25-cands #{} → 40-cands #{} → 100-cands #{}",
+                fail.name, fail.rank, rescued_in_25, rescued_in_40, rescued_in_100
+            );
         } else {
-            println!("  ✗ {} : NOT rescued (rank stays #{} → #{} → #{} → #{})",
-                fail.name, fail.rank, rescued_in_25, rescued_in_40, rescued_in_100);
+            println!(
+                "  ✗ {} : NOT rescued (rank stays #{} → #{} → #{} → #{})",
+                fail.name, fail.rank, rescued_in_25, rescued_in_40, rescued_in_100
+            );
         }
     }
 

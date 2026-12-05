@@ -36,9 +36,13 @@ fn main() {
     // parsed exactly once.
     let mut by_file: HashMap<String, Vec<usize>> = HashMap::new();
     for (i, r) in records.iter().enumerate() {
-        let Some(fid) = r.get_metadata("FEATURE_ID") else { continue };
+        let Some(fid) = r.get_metadata("FEATURE_ID") else {
+            continue;
+        };
         // "…_id_MSn_positive.mzML msn trees:5"
-        let Some(name) = fid.split_whitespace().next() else { continue };
+        let Some(name) = fid.split_whitespace().next() else {
+            continue;
+        };
         by_file.entry(name.to_string()).or_default().push(i);
     }
     eprintln!("{} distinct source files referenced", by_file.len());
@@ -54,8 +58,14 @@ fn main() {
             no_mzml += idxs.len();
             continue;
         }
-        let mut mp = MzmlParser::new(MzmlParserConfig { parse_metadata: true, ..Default::default() });
-        let Ok(scans) = mp.parse_file(&path) else { no_mzml += idxs.len(); continue };
+        let mut mp = MzmlParser::new(MzmlParserConfig {
+            parse_metadata: true,
+            ..Default::default()
+        });
+        let Ok(scans) = mp.parse_file(&path) else {
+            no_mzml += idxs.len();
+            continue;
+        };
         // MS1 survey scans with their retention times, in time order.
         let mut ms1: Vec<(f64, &[Peak])> = scans
             .iter()
@@ -84,18 +94,30 @@ fn main() {
             let (Some(tf), Some(smi), Some(pep)) = (
                 r.get_metadata("FORMULA"),
                 r.get_metadata("SMILES"),
-                r.get_metadata("PEPMASS").and_then(|s| s.split_whitespace().next()),
-            ) else { continue };
-            let Ok(pepmass) = pep.parse::<f64>() else { continue };
-            let rt: f64 = r.get_metadata("RTINSECONDS").and_then(|v| v.parse().ok()).unwrap_or(0.0);
+                r.get_metadata("PEPMASS")
+                    .and_then(|s| s.split_whitespace().next()),
+            ) else {
+                continue;
+            };
+            let Ok(pepmass) = pep.parse::<f64>() else {
+                continue;
+            };
+            let rt: f64 = r
+                .get_metadata("RTINSECONDS")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(0.0);
 
             // Survey scan nearest in retention time to the feature.
             let j = ms1.partition_point(|(t, _)| *t < rt).min(ms1.len() - 1);
             let cand = [j.saturating_sub(1), j];
-            let nearest = cand.iter().copied()
+            let nearest = cand
+                .iter()
+                .copied()
                 .min_by(|&x, &y| (ms1[x].0 - rt).abs().total_cmp(&(ms1[y].0 - rt).abs()))
                 .unwrap();
-            let env: Vec<&Peak> = ms1[nearest].1.iter()
+            let env: Vec<&Peak> = ms1[nearest]
+                .1
+                .iter()
                 .filter(|p| p.mz > pepmass - ISO_LO && p.mz < pepmass + ISO_HI)
                 .collect();
             // An envelope without the monoisotopic peak itself is not usable.
@@ -104,21 +126,32 @@ fn main() {
                 continue;
             }
 
-            let ms1s: Vec<String> =
-                env.iter().map(|p| format!("{:.6}:{:.1}", p.mz, p.intensity)).collect();
+            let ms1s: Vec<String> = env
+                .iter()
+                .map(|p| format!("{:.6}:{:.1}", p.mz, p.intensity))
+                .collect();
             let mut block = String::new();
             block.push_str("BEGIN IONS\n");
-            block.push_str(&format!("TITLE={}\n", r.get_metadata("NAME").unwrap_or("?").trim()));
+            block.push_str(&format!(
+                "TITLE={}\n",
+                r.get_metadata("NAME").unwrap_or("?").trim()
+            ));
             block.push_str(&format!("TRUEFORMULA={}\n", tf.trim()));
             block.push_str(&format!("SMILES={}\n", smi.trim()));
             block.push_str(&format!("PEPMASS={pepmass}\n"));
             block.push_str("CHARGE=1\n");
-            block.push_str(&format!("IONMODE={}\n", r.get_metadata("IONMODE").unwrap_or("Positive").trim()));
+            block.push_str(&format!(
+                "IONMODE={}\n",
+                r.get_metadata("IONMODE").unwrap_or("Positive").trim()
+            ));
             // The measured adduct. ~45 % of real GNPS spectra are not [M+H]+, and a
             // harness that assumes protonation turns every one of those into a
             // wrong neutral mass. Carrying it forward lets the benchmark say
             // whether that matters.
-            block.push_str(&format!("ADDUCT={}\n", r.get_metadata("ADDUCT").unwrap_or("[M+H]+").trim()));
+            block.push_str(&format!(
+                "ADDUCT={}\n",
+                r.get_metadata("ADDUCT").unwrap_or("[M+H]+").trim()
+            ));
             block.push_str(&format!("MS1PEAKS={}\n", ms1s.join(" ")));
             for p in r.peaks() {
                 block.push_str(&format!("{:.6} {:.4}\n", p.mz, p.intensity));
@@ -127,7 +160,11 @@ fn main() {
             // Keyed by (structure, adduct): ~45 % of real spectra are not [M+H]+,
             // and deduping on structure alone keeps only the protonated form, which
             // is exactly the population a protonation-assuming harness looks good on.
-            let key = format!("{}|{}", smi.trim(), r.get_metadata("ADDUCT").unwrap_or("[M+H]+").trim());
+            let key = format!(
+                "{}|{}",
+                smi.trim(),
+                r.get_metadata("ADDUCT").unwrap_or("[M+H]+").trim()
+            );
             let n = r.peaks().len();
             if best.get(&key).map(|(m, _)| n > *m).unwrap_or(true) {
                 best.insert(key, (n, block));
@@ -145,5 +182,7 @@ fn main() {
         out.write_all(block.as_bytes()).unwrap();
         written += 1;
     }
-    eprintln!("wrote {written} structures with MS1; skipped {no_mzml} (mzML absent), {no_ms1} (no usable envelope)");
+    eprintln!(
+        "wrote {written} structures with MS1; skipped {no_mzml} (mzML absent), {no_ms1} (no usable envelope)"
+    );
 }

@@ -42,9 +42,19 @@ fn main() {
     println!("\n=========================================================================");
     println!("                           PERFORMANCE SUMMARY                           ");
     println!("=========================================================================");
-    println!("Total End-to-End Time:    {:.3} s", total_elapsed.as_secs_f64());
-    println!("MS1 Scan Throughput:      {:.1} scans / sec", table.total_ms1_scans as f64 / total_elapsed.as_secs_f64().max(1e-4));
-    println!("Overall Spectra Rate:     {:.0} spectra / sec", (table.total_ms1_scans + table.total_ms2_scans) as f64 / total_elapsed.as_secs_f64().max(1e-4));
+    println!(
+        "Total End-to-End Time:    {:.3} s",
+        total_elapsed.as_secs_f64()
+    );
+    println!(
+        "MS1 Scan Throughput:      {:.1} scans / sec",
+        table.total_ms1_scans as f64 / total_elapsed.as_secs_f64().max(1e-4)
+    );
+    println!(
+        "Overall Spectra Rate:     {:.0} spectra / sec",
+        (table.total_ms1_scans + table.total_ms2_scans) as f64
+            / total_elapsed.as_secs_f64().max(1e-4)
+    );
     println!("=========================================================================\n");
 
     table.print_summary();
@@ -54,8 +64,10 @@ fn main() {
     sorted_features.sort_by(|a, b| b.total_area.total_cmp(&a.total_area));
 
     println!("\nTop 10 Most Abundant Features Detected:");
-    println!("{:<6} | {:<10} | {:<8} | {:<5} | {:<12} | {:<6} | {:<5} | {:<7}",
-        "ID", "m/z", "RT (s)", "z", "Total Area", "FWHM", "SNR", "MS2 IDs");
+    println!(
+        "{:<6} | {:<10} | {:<8} | {:<5} | {:<12} | {:<6} | {:<5} | {:<7}",
+        "ID", "m/z", "RT (s)", "z", "Total Area", "FWHM", "SNR", "MS2 IDs"
+    );
     println!("-------------------------------------------------------------------------");
     for f in sorted_features.iter().take(10) {
         let ms2_count = f.linked_ms2_ids.len();
@@ -64,12 +76,20 @@ fn main() {
         } else {
             "-".to_string()
         };
-        println!("{:<6} | {:<10.4} | {:<8.1} | {:<+5} | {:<12.1} | {:<6.2} | {:<5.1} | {:<7}",
-            f.id, f.monoisotopic_mz, f.apex_rt, f.charge, f.total_area, f.fwhm, f.snr, ms2_preview);
+        println!(
+            "{:<6} | {:<10.4} | {:<8.1} | {:<+5} | {:<12.1} | {:<6.2} | {:<5.1} | {:<7}",
+            f.id, f.monoisotopic_mz, f.apex_rt, f.charge, f.total_area, f.fwhm, f.snr, ms2_preview
+        );
     }
 
     // Save feature table to CSV
     let output_csv = "features_output.csv";
-    table.write_to_file(output_csv).expect("Failed to write CSV");
-    println!("\nFeature table exported to '{}' ({} rows)", output_csv, table.len());
+    table
+        .write_to_file(output_csv)
+        .expect("Failed to write CSV");
+    println!(
+        "\nFeature table exported to '{}' ({} rows)",
+        output_csv,
+        table.len()
+    );
 }

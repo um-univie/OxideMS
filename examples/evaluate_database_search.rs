@@ -8,27 +8,26 @@
 //! 5. Scores and ranks candidate structures using ModPlatt Bayesian log-likelihood scoring.
 //! 6. Evaluates retrieval accuracy (Rank #1, Top-3, Top-5, and predicted-vs-true Tanimoto).
 
+use oxidane::molecular_formula::MolecularFormula;
+use oxidane::molecule::base::MoleculeCore;
+use oxidane::molecule::molecular_graph::MolecularGraph;
 use oxidems_lib::sirius::fingerprint::{
-    BinaryFingerprint, DatasetManifest, FingerprintDictionary, FingerprintPredictor,
-    CandidateScore, FingerprintSearcher, MACCS_BITS, PredictedFingerprint, SampleContext,
-    StructureDatabase, apply_platt, Split, SplitRatios, StructureCandidate,
-    TreeFeatureExtractor, assign_split, spectrum_key,
-    structure_key, TOTAL_BITS,
+    BinaryFingerprint, CandidateScore, DatasetManifest, FingerprintDictionary,
+    FingerprintPredictor, FingerprintSearcher, MACCS_BITS, PredictedFingerprint, SampleContext,
+    Split, SplitRatios, StructureCandidate, StructureDatabase, TOTAL_BITS, TreeFeatureExtractor,
+    apply_platt, assign_split, spectrum_key, structure_key,
 };
 use oxidems_lib::sirius::{
     Adduct, ChemicalRules, Formula, FragmentationTreeBuilder, SiriusClusteringWorkflow,
     TreeSolverConfig,
 };
-use oxidane::molecular_formula::MolecularFormula;
-use oxidane::molecule::base::MoleculeCore;
-use oxidane::molecule::molecular_graph::MolecularGraph;
 use oxidems_lib::spectrum::Peak;
 use oxidems_lib::workflow::MassTolerance;
+use rayon::prelude::*;
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::{BufRead, BufReader, BufWriter, Write};
 use std::path::Path;
-use rayon::prelude::*;
 use std::str::FromStr;
 use std::time::Instant;
 
@@ -55,12 +54,16 @@ fn parse_mona_records(
     max_query_records: usize,
     query_split: Option<Split>,
     split_seed: u64,
-) -> (Vec<BenchmarkEntry>, HashMap<Formula, Vec<(String, String, String, BinaryFingerprint)>>) {
+) -> (
+    Vec<BenchmarkEntry>,
+    HashMap<Formula, Vec<(String, String, String, BinaryFingerprint)>>,
+) {
     let file = File::open(path).expect("Could not open MSP file");
     let reader = BufReader::with_capacity(16 * 1024 * 1024, file);
 
     let mut benchmark_spectra = Vec::new();
-    let mut db_by_formula: HashMap<Formula, Vec<(String, String, String, BinaryFingerprint)>> = HashMap::new();
+    let mut db_by_formula: HashMap<Formula, Vec<(String, String, String, BinaryFingerprint)>> =
+        HashMap::new();
     let mut seen_smiles = std::collections::HashSet::new();
 
     let mut current_name = String::new();
@@ -79,7 +82,11 @@ fn parse_mona_records(
         let line = line.trim();
 
         if line.is_empty() {
-            if !current_smiles.is_empty() && !current_formula.is_empty() && !current_peaks.is_empty() && current_mz > 0.0 {
+            if !current_smiles.is_empty()
+                && !current_formula.is_empty()
+                && !current_peaks.is_empty()
+                && current_mz > 0.0
+            {
                 total_parsed += 1;
                 if let Ok(formula) = Formula::from_str(&current_formula) {
                     if let Some(fp_bits) = layout.ground_truth_fingerprint(&current_smiles) {
@@ -104,9 +111,14 @@ fn parse_mona_records(
 
                         // Store as query benchmark spectrum
                         let in_query_split = query_split.is_none_or(|want| {
-                            assign_split(&current_formula, SplitRatios::default(), split_seed) == want
+                            assign_split(&current_formula, SplitRatios::default(), split_seed)
+                                == want
                         });
-                        if in_query_split && benchmark_spectra.len() < max_query_records && current_peaks.len() >= 4 && current_peaks.len() <= 120 {
+                        if in_query_split
+                            && benchmark_spectra.len() < max_query_records
+                            && current_peaks.len() >= 4
+                            && current_peaks.len() <= 120
+                        {
                             benchmark_spectra.push(BenchmarkEntry {
                                 name: current_name.clone(),
                                 smiles: current_smiles.clone(),
@@ -147,13 +159,17 @@ fn parse_mona_records(
         } else if line.starts_with("Comments:") {
             if let Some(idx) = line.find("SMILES=") {
                 let rest = &line[idx + 7..];
-                let end = rest.find('"').or_else(|| rest.find(' ')).unwrap_or(rest.len());
+                let end = rest
+                    .find('"')
+                    .or_else(|| rest.find(' '))
+                    .unwrap_or(rest.len());
                 current_smiles = rest[..end].trim().to_string();
             }
         } else if line.chars().next().map_or(false, |c| c.is_ascii_digit()) {
             let parts: Vec<&str> = line.split_whitespace().collect();
             if parts.len() >= 2 {
-                if let (Ok(mz), Ok(intensity)) = (parts[0].parse::<f64>(), parts[1].parse::<f32>()) {
+                if let (Ok(mz), Ok(intensity)) = (parts[0].parse::<f64>(), parts[1].parse::<f32>())
+                {
                     if mz > 0.0 && intensity > 0.0 {
                         current_peaks.push(Peak { mz, intensity });
                     }
@@ -180,12 +196,16 @@ fn parse_gnps_records(
     max_total_records: usize,
     max_query_records: usize,
     exclude: &DatasetManifest,
-) -> (Vec<BenchmarkEntry>, HashMap<Formula, Vec<(String, String, String, BinaryFingerprint)>>) {
+) -> (
+    Vec<BenchmarkEntry>,
+    HashMap<Formula, Vec<(String, String, String, BinaryFingerprint)>>,
+) {
     let file = File::open(path).expect("Could not open GNPS MGF file");
     let reader = BufReader::with_capacity(16 * 1024 * 1024, file);
 
     let mut benchmark_spectra = Vec::new();
-    let mut db_by_formula: HashMap<Formula, Vec<(String, String, String, BinaryFingerprint)>> = HashMap::new();
+    let mut db_by_formula: HashMap<Formula, Vec<(String, String, String, BinaryFingerprint)>> =
+        HashMap::new();
     let mut seen_smiles = std::collections::HashSet::new();
 
     let mut name = String::new();
@@ -243,8 +263,7 @@ fn parse_gnps_records(
                         total_parsed += 1;
                         let fp = BinaryFingerprint::from_bits(fp_bits);
 
-                        let key =
-                            structure_key(&smiles).unwrap_or_else(|| smiles.clone());
+                        let key = structure_key(&smiles).unwrap_or_else(|| smiles.clone());
                         if seen_smiles.insert(key.clone()) {
                             db_by_formula.entry(formula).or_default().push((
                                 name.clone(),
@@ -287,7 +306,12 @@ fn parse_gnps_records(
             .strip_prefix("PEPMASS=")
             .or_else(|| line.strip_prefix("PRECURSOR_MZ="))
         {
-            mz = val.split_whitespace().next().unwrap_or("0").parse().unwrap_or(0.0);
+            mz = val
+                .split_whitespace()
+                .next()
+                .unwrap_or("0")
+                .parse()
+                .unwrap_or(0.0);
         } else if let Some(val) = line.strip_prefix("LIBRARYQUALITY=") {
             quality = val.trim().parse().unwrap_or(0);
             graded = true;
@@ -298,7 +322,10 @@ fn parse_gnps_records(
             if parts.len() >= 2 {
                 if let (Ok(p_mz), Ok(inten)) = (parts[0].parse::<f64>(), parts[1].parse::<f32>()) {
                     if p_mz > 0.0 && inten > 0.0 {
-                        peaks.push(Peak { mz: p_mz, intensity: inten });
+                        peaks.push(Peak {
+                            mz: p_mz,
+                            intensity: inten,
+                        });
                     }
                 }
             }
@@ -334,7 +361,9 @@ fn formula_from_smiles(smiles: &str) -> Option<Formula> {
 /// drawn from, and that requires scanning the library in full rather than the prefix
 /// any one training run happened to read.
 fn build_manifest(path: &Path) -> DatasetManifest {
-    let is_mgf = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("mgf"));
+    let is_mgf = path
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("mgf"));
     let file = File::open(path).expect("Could not open spectra file");
     let reader = BufReader::with_capacity(16 * 1024 * 1024, file);
 
@@ -380,13 +409,21 @@ fn build_manifest(path: &Path) -> DatasetManifest {
             .strip_prefix("PEPMASS=")
             .or_else(|| line.strip_prefix("PRECURSOR_MZ="))
         {
-            mz = val.split_whitespace().next().unwrap_or("0").parse().unwrap_or(0.0);
+            mz = val
+                .split_whitespace()
+                .next()
+                .unwrap_or("0")
+                .parse()
+                .unwrap_or(0.0);
         } else if let Some(val) = line.strip_prefix("PrecursorMZ:") {
             mz = val.trim().parse().unwrap_or(0.0);
         } else if line.starts_with("Comments:") {
             if let Some(idx) = line.find("SMILES=") {
                 let rest = &line[idx + 7..];
-                let end = rest.find('"').or_else(|| rest.find(' ')).unwrap_or(rest.len());
+                let end = rest
+                    .find('"')
+                    .or_else(|| rest.find(' '))
+                    .unwrap_or(rest.len());
                 smiles = rest[..end].trim().to_string();
             }
         } else if line.chars().next().map_or(false, |c| c.is_ascii_digit()) {
@@ -394,7 +431,10 @@ fn build_manifest(path: &Path) -> DatasetManifest {
             if parts.len() >= 2 {
                 if let (Ok(p_mz), Ok(inten)) = (parts[0].parse::<f64>(), parts[1].parse::<f32>()) {
                     if p_mz > 0.0 && inten > 0.0 {
-                        peaks.push(Peak { mz: p_mz, intensity: inten });
+                        peaks.push(Peak {
+                            mz: p_mz,
+                            intensity: inten,
+                        });
                     }
                 }
             }
@@ -481,7 +521,12 @@ const THRESHOLDS: [f32; 9] = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9];
 
 /// Tanimoto between a thresholded probability vector and a binary fingerprint, over a
 /// slice of the bit range.
-fn tanimoto_over(probs: &[f32], truth: &[bool], range: std::ops::Range<usize>, threshold: f32) -> f64 {
+fn tanimoto_over(
+    probs: &[f32],
+    truth: &[bool],
+    range: std::ops::Range<usize>,
+    threshold: f32,
+) -> f64 {
     let (mut inter, mut union) = (0usize, 0usize);
     for i in range {
         let p = probs[i] >= threshold;
@@ -524,7 +569,11 @@ fn report_fingerprint_quality(rows: &[DiagRow], pos: (f64, usize), neg: (f64, us
         if mean > best.0 {
             best = (mean, t);
         }
-        let marker = if (t - 0.5).abs() < 1e-6 { "  <- current default" } else { "" };
+        let marker = if (t - 0.5).abs() < 1e-6 {
+            "  <- current default"
+        } else {
+            ""
+        };
         println!("    {t:.1} : {mean:.4}{marker}");
     }
     println!("    Best threshold {:.1} at Tanimoto {:.4}", best.1, best.0);
@@ -537,13 +586,17 @@ fn report_fingerprint_quality(rows: &[DiagRow], pos: (f64, usize), neg: (f64, us
 
     let true_bits: f64 = rows.iter().map(|r| r.true_bits as f64).sum::<f64>() / n;
     let pred_bits: f64 = rows.iter().map(|r| r.pred_bits as f64).sum::<f64>() / n;
-    println!("\n  Bits set per fingerprint: truth {true_bits:.1}, prediction {pred_bits:.1} ({:+.1}%)",
-        (pred_bits / true_bits - 1.0) * 100.0);
+    println!(
+        "\n  Bits set per fingerprint: truth {true_bits:.1}, prediction {pred_bits:.1} ({:+.1}%)",
+        (pred_bits / true_bits - 1.0) * 100.0
+    );
 
     let mean_pos = pos.0 / pos.1.max(1) as f64;
     let mean_neg = neg.0 / neg.1.max(1) as f64;
-    println!("\n  Calibration: mean probability on bits that are set {mean_pos:.4}, on bits that are not {mean_neg:.4} (separation {:.4})",
-        mean_pos - mean_neg);
+    println!(
+        "\n  Calibration: mean probability on bits that are set {mean_pos:.4}, on bits that are not {mean_neg:.4} (separation {:.4})",
+        mean_pos - mean_neg
+    );
     println!("-------------------------------------------------------------------------");
 }
 
@@ -590,35 +643,86 @@ fn report_failure_modes(rows: &[DiagRow]) {
         t[t.len() / 2]
     };
     println!("\n  Representational ceiling (perfect prediction, ties broken at random):");
-    println!("    Queries with an identical-fingerprint twin among the candidates: {blocked} ({:.1}%)", blocked as f64 / n * 100.0);
-    println!("    Twins per query: median {median_twins}, max {}", twins.iter().max().copied().unwrap_or(0));
-    println!("    Best achievable Top-1 with this 2,214-bit representation: {:.1}%", ceiling * 100.0);
-    println!("    Realized Top-1:                                          {:.1}%", realized * 100.0);
-    println!("    Gap attributable to prediction quality:                  {:.1} points", (ceiling - realized) * 100.0);
-    println!("    Truth beat every distinguishable candidate:              {:.1}%", within_ties * 100.0);
+    println!(
+        "    Queries with an identical-fingerprint twin among the candidates: {blocked} ({:.1}%)",
+        blocked as f64 / n * 100.0
+    );
+    println!(
+        "    Twins per query: median {median_twins}, max {}",
+        twins.iter().max().copied().unwrap_or(0)
+    );
+    println!(
+        "    Best achievable Top-1 with this 2,214-bit representation: {:.1}%",
+        ceiling * 100.0
+    );
+    println!(
+        "    Realized Top-1:                                          {:.1}%",
+        realized * 100.0
+    );
+    println!(
+        "    Gap attributable to prediction quality:                  {:.1} points",
+        (ceiling - realized) * 100.0
+    );
+    println!(
+        "    Truth beat every distinguishable candidate:              {:.1}%",
+        within_ties * 100.0
+    );
 
     // 2. How badly it misses when it misses.
     let mut ranks: Vec<usize> = rows.iter().map(|r| r.rank).collect();
     ranks.sort_unstable();
     let median = ranks[ranks.len() / 2];
     let misses: Vec<&DiagRow> = rows.iter().filter(|r| !hit(r)).collect();
-    println!("\n  Rank distribution: median {median}, worst {}", ranks[ranks.len() - 1]);
+    println!(
+        "\n  Rank distribution: median {median}, worst {}",
+        ranks[ranks.len() - 1]
+    );
     if !misses.is_empty() {
         let m = misses.len() as f64;
         let rank2 = misses.iter().filter(|r| r.rank == 2).count();
         let near = misses.iter().filter(|r| r.score_margin > -5.0).count();
         let mean_winner_tan: f64 = misses.iter().map(|r| r.winner_tanimoto).sum::<f64>() / m;
-        println!("    Of {} failures: {} land at rank 2 ({:.0}%), {} lose by a ModPlatt margin under 5 ({:.0}%)",
-            misses.len(), rank2, rank2 as f64 / m * 100.0, near, near as f64 / m * 100.0);
-        println!("    Mean fingerprint similarity between the truth and the winning decoy: {mean_winner_tan:.3}");
+        println!(
+            "    Of {} failures: {} land at rank 2 ({:.0}%), {} lose by a ModPlatt margin under 5 ({:.0}%)",
+            misses.len(),
+            rank2,
+            rank2 as f64 / m * 100.0,
+            near,
+            near as f64 / m * 100.0
+        );
+        println!(
+            "    Mean fingerprint similarity between the truth and the winning decoy: {mean_winner_tan:.3}"
+        );
     }
 
     // 3. Which queries fail.
-    binned(rows, "Structural isomers in the candidate set", &[2.0, 3.0, 5.0, 10.0, 20.0], |r| r.n_isomers as f64);
-    binned(rows, "Predicted-vs-true fingerprint Tanimoto", &[0.2, 0.3, 0.4, 0.5], |r| r.pred_tanimoto);
-    binned(rows, "Precursor m/z", &[250.0, 400.0, 600.0, 800.0], |r| r.precursor_mz);
-    binned(rows, "Fragmentation tree nodes", &[3.0, 5.0, 8.0, 12.0], |r| r.tree_nodes as f64);
-    binned(rows, "Fraction of spectral intensity explained by the tree", &[0.5, 0.7, 0.85, 0.95], |r| r.explained);
+    binned(
+        rows,
+        "Structural isomers in the candidate set",
+        &[2.0, 3.0, 5.0, 10.0, 20.0],
+        |r| r.n_isomers as f64,
+    );
+    binned(
+        rows,
+        "Predicted-vs-true fingerprint Tanimoto",
+        &[0.2, 0.3, 0.4, 0.5],
+        |r| r.pred_tanimoto,
+    );
+    binned(rows, "Precursor m/z", &[250.0, 400.0, 600.0, 800.0], |r| {
+        r.precursor_mz
+    });
+    binned(
+        rows,
+        "Fragmentation tree nodes",
+        &[3.0, 5.0, 8.0, 12.0],
+        |r| r.tree_nodes as f64,
+    );
+    binned(
+        rows,
+        "Fraction of spectral intensity explained by the tree",
+        &[0.5, 0.7, 0.85, 0.95],
+        |r| r.explained,
+    );
     println!("-------------------------------------------------------------------------");
 }
 
@@ -627,8 +731,15 @@ fn report_failure_modes(rows: &[DiagRow]) {
 fn binned(rows: &[DiagRow], label: &str, edges: &[f64], key: impl Fn(&DiagRow) -> f64) {
     println!("\n  Top-1 by {label}:");
     let mut lo = f64::NEG_INFINITY;
-    for (i, &hi) in edges.iter().chain(std::iter::once(&f64::INFINITY)).enumerate() {
-        let bucket: Vec<&DiagRow> = rows.iter().filter(|r| key(r) >= lo && key(r) < hi).collect();
+    for (i, &hi) in edges
+        .iter()
+        .chain(std::iter::once(&f64::INFINITY))
+        .enumerate()
+    {
+        let bucket: Vec<&DiagRow> = rows
+            .iter()
+            .filter(|r| key(r) >= lo && key(r) < hi)
+            .collect();
         let range = if i == 0 {
             format!("< {:.6}", edges[0]).replace(".000000", "")
         } else if hi.is_infinite() {
@@ -640,7 +751,11 @@ fn binned(rows: &[DiagRow], label: &str, edges: &[f64], key: impl Fn(&DiagRow) -
             println!("    {range:>16} : (none)");
         } else {
             let acc = bucket.iter().filter(|r| r.rank == 1).count() as f64 / bucket.len() as f64;
-            println!("    {range:>16} : {:5.1}%  (n = {})", acc * 100.0, bucket.len());
+            println!(
+                "    {range:>16} : {:5.1}%  (n = {})",
+                acc * 100.0,
+                bucket.len()
+            );
         }
         lo = hi;
     }
@@ -773,9 +888,14 @@ fn main() {
 
     // 1. Load trained neural network weights
     println!("Loading trained fingerprint model from: {}...", model_path);
-    let mut model_file = File::open(&model_path).expect("Could not open trained model file. Run train_fingerprint_model first.");
-    let predictor = FingerprintPredictor::load_weights(&mut model_file).expect("Failed to parse model weights");
-    println!("  Model successfully loaded! Parameters: {}\n", predictor.num_parameters());
+    let mut model_file = File::open(&model_path)
+        .expect("Could not open trained model file. Run train_fingerprint_model first.");
+    let predictor =
+        FingerprintPredictor::load_weights(&mut model_file).expect("Failed to parse model weights");
+    println!(
+        "  Model successfully loaded! Parameters: {}\n",
+        predictor.num_parameters()
+    );
 
     // 2. Build local structural database and select test benchmark spectra
     // Built before ingestion: the searcher's dictionary states the fingerprint
@@ -784,7 +904,9 @@ fn main() {
     // option, it is what the bits mean — and only then override the scoring statistics
     // the ablation switches. Building a bare dictionary here instead silently scored
     // vocabulary-space predictions against folded-space candidates.
-    let mut dict = FingerprintSearcher::for_predictor(&predictor).dictionary().clone();
+    let mut dict = FingerprintSearcher::for_predictor(&predictor)
+        .dictionary()
+        .clone();
     let use_priors = matches!(stats.as_str(), "full" | "priors");
     let use_weights = matches!(stats.as_str(), "full" | "weights");
     if !use_priors {
@@ -806,8 +928,16 @@ fn main() {
     println!(
         "  Scoring --stats {}: priors {}, weights {} ({} of {} bits live).\n",
         stats,
-        if dict.priors.iter().all(|&p| p == 0.5) { "uniform" } else { "from model" },
-        if dict.weights.iter().all(|&w| w == 1.0) { "uniform" } else { "from model" },
+        if dict.priors.iter().all(|&p| p == 0.5) {
+            "uniform"
+        } else {
+            "from model"
+        },
+        if dict.weights.iter().all(|&w| w == 1.0) {
+            "uniform"
+        } else {
+            "from model"
+        },
         dict.weights.iter().filter(|&&w| w > weight_floor).count(),
         TOTAL_BITS
     );
@@ -840,7 +970,10 @@ fn main() {
         db
     });
 
-    println!("Building structural candidate database from {}...", spectra_path);
+    println!(
+        "Building structural candidate database from {}...",
+        spectra_path
+    );
     let t_db = Instant::now();
 
     let exclude = match &exclude_manifest {
@@ -918,12 +1051,16 @@ fn main() {
     let mut total_candidates_evaluated = 0;
     let mut total_tanimoto = 0.0f64;
 
-    println!("---------------------------------------------------------------------------------------------------------");
+    println!(
+        "---------------------------------------------------------------------------------------------------------"
+    );
     println!(
         "{:<4} | {:<32} | {:<12} | {:<5} | {:<6} | {:<8} | {:<8}",
         "#", "Compound Name", "Formula", "Isomers", "Rank", "Tanimoto", "Score"
     );
-    println!("---------------------------------------------------------------------------------------------------------");
+    println!(
+        "---------------------------------------------------------------------------------------------------------"
+    );
 
     // Queries whose true structure is not in the candidate database at all. Under a
     // real database this is a failure mode in its own right — no scorer can retrieve a
@@ -1027,12 +1164,18 @@ fn main() {
                         &predicted_fp,
                         &hit.candidate.fingerprint,
                     ),
-                    "normalized" => modplatt_table.score_size_normalized(&hit.candidate.fingerprint),
-                    other => panic!("--score must be modplatt, normalized, tanimoto, or continuous (got {other:?})"),
+                    "normalized" => {
+                        modplatt_table.score_size_normalized(&hit.candidate.fingerprint)
+                    }
+                    other => panic!(
+                        "--score must be modplatt, normalized, tanimoto, or continuous (got {other:?})"
+                    ),
                 };
             }
             scored_hits.sort_by(|a, b| {
-                b.score.partial_cmp(&a.score).unwrap_or(std::cmp::Ordering::Equal)
+                b.score
+                    .partial_cmp(&a.score)
+                    .unwrap_or(std::cmp::Ordering::Equal)
             });
             for (i, hit) in scored_hits.iter_mut().enumerate() {
                 hit.rank = i + 1;
@@ -1041,7 +1184,9 @@ fn main() {
 
         // Find true structure rank
         let query_key = structure_key(&query.smiles).unwrap_or_else(|| query.smiles.clone());
-        let true_hit_pos = scored_hits.iter().position(|hit| hit.candidate.id == query_key);
+        let true_hit_pos = scored_hits
+            .iter()
+            .position(|hit| hit.candidate.id == query_key);
 
         let rank = match true_hit_pos {
             Some(pos) => pos + 1,
@@ -1075,7 +1220,9 @@ fn main() {
             // truth first unless another isomer carries the very same bits.
             let indistinguishable = scored_hits
                 .iter()
-                .filter(|h| h.candidate.id != query_key && h.candidate.fingerprint.bits == true_fp.bits)
+                .filter(|h| {
+                    h.candidate.id != query_key && h.candidate.fingerprint.bits == true_fp.bits
+                })
                 .count();
 
             diag.push(DiagRow {
@@ -1097,10 +1244,22 @@ fn main() {
                 pred_bits: predicted_fp.count_above(0.5),
                 tanimoto_at: THRESHOLDS
                     .iter()
-                    .map(|&t| tanimoto_over(&predicted_fp.probabilities, &true_fp.bits, 0..TOTAL_BITS, t))
+                    .map(|&t| {
+                        tanimoto_over(&predicted_fp.probabilities, &true_fp.bits, 0..TOTAL_BITS, t)
+                    })
                     .collect(),
-                maccs_tanimoto: tanimoto_over(&predicted_fp.probabilities, &true_fp.bits, 0..MACCS_BITS, 0.5),
-                morgan_tanimoto: tanimoto_over(&predicted_fp.probabilities, &true_fp.bits, MACCS_BITS..TOTAL_BITS, 0.5),
+                maccs_tanimoto: tanimoto_over(
+                    &predicted_fp.probabilities,
+                    &true_fp.bits,
+                    0..MACCS_BITS,
+                    0.5,
+                ),
+                morgan_tanimoto: tanimoto_over(
+                    &predicted_fp.probabilities,
+                    &true_fp.bits,
+                    MACCS_BITS..TOTAL_BITS,
+                    0.5,
+                ),
             });
 
             // Calibration, accumulated globally: the mean probability the model assigns
@@ -1153,9 +1312,15 @@ fn main() {
     }
 
     let n = total_queries.max(1) as f64;
-    println!("---------------------------------------------------------------------------------------------------------");
-    println!("                                   Database Retrieval Summary                                            ");
-    println!("---------------------------------------------------------------------------------------------------------");
+    println!(
+        "---------------------------------------------------------------------------------------------------------"
+    );
+    println!(
+        "                                   Database Retrieval Summary                                            "
+    );
+    println!(
+        "---------------------------------------------------------------------------------------------------------"
+    );
     println!("  Total Queries Evaluated:               {}", total_queries);
     if absent_from_db > 0 {
         println!(
@@ -1164,16 +1329,35 @@ fn main() {
             absent_from_db as f64 / (absent_from_db + total_queries).max(1) as f64 * 100.0
         );
     }
-    println!("  Avg. Structural Isomers per Query:     {:.1}", total_candidates_evaluated as f64 / n);
-    println!("  Top-1 Identification Accuracy:         {:.1}% ({}/{})", (top1_correct as f64 / n) * 100.0, top1_correct, total_queries);
-    println!("  Top-3 Identification Accuracy:         {:.1}% ({}/{})", (top3_correct as f64 / n) * 100.0, top3_correct, total_queries);
-    println!("  Top-5 Identification Accuracy:         {:.1}% ({}/{})", (top5_correct as f64 / n) * 100.0, top5_correct, total_queries);
+    println!(
+        "  Avg. Structural Isomers per Query:     {:.1}",
+        total_candidates_evaluated as f64 / n
+    );
+    println!(
+        "  Top-1 Identification Accuracy:         {:.1}% ({}/{})",
+        (top1_correct as f64 / n) * 100.0,
+        top1_correct,
+        total_queries
+    );
+    println!(
+        "  Top-3 Identification Accuracy:         {:.1}% ({}/{})",
+        (top3_correct as f64 / n) * 100.0,
+        top3_correct,
+        total_queries
+    );
+    println!(
+        "  Top-5 Identification Accuracy:         {:.1}% ({}/{})",
+        (top5_correct as f64 / n) * 100.0,
+        top5_correct,
+        total_queries
+    );
 
     if let Some(csv_path) = &diagnose {
         report_fingerprint_quality(&diag, calib_pos, calib_neg);
         report_failure_modes(&diag);
 
-        let mut w = BufWriter::new(File::create(csv_path).expect("Could not create diagnostics file"));
+        let mut w =
+            BufWriter::new(File::create(csv_path).expect("Could not create diagnostics file"));
         writeln!(
             w,
             "name,formula,precursor_mz,n_peaks,tree_nodes,explained_intensity,n_isomers,rank,oracle_rank,indistinguishable,pred_tanimoto,winner_tanimoto,score_margin,true_bits,winner_bits,pred_bits"
@@ -1183,14 +1367,32 @@ fn main() {
             writeln!(
                 w,
                 "{:?},{},{:.4},{},{},{:.4},{},{},{},{},{:.4},{:.4},{:.2},{},{},{}",
-                r.name, r.formula, r.precursor_mz, r.n_peaks, r.tree_nodes, r.explained,
-                r.n_isomers, r.rank, r.oracle_rank, r.indistinguishable, r.pred_tanimoto,
-                r.winner_tanimoto, r.score_margin, r.true_bits, r.winner_bits, r.pred_bits
+                r.name,
+                r.formula,
+                r.precursor_mz,
+                r.n_peaks,
+                r.tree_nodes,
+                r.explained,
+                r.n_isomers,
+                r.rank,
+                r.oracle_rank,
+                r.indistinguishable,
+                r.pred_tanimoto,
+                r.winner_tanimoto,
+                r.score_margin,
+                r.true_bits,
+                r.winner_bits,
+                r.pred_bits
             )
             .unwrap();
         }
         println!("\n  Per-query diagnostics written to {csv_path}");
     }
-    println!("  Mean Predicted-vs-True Tanimoto:       {:.4}", total_tanimoto / n);
-    println!("---------------------------------------------------------------------------------------------------------\n");
+    println!(
+        "  Mean Predicted-vs-True Tanimoto:       {:.4}",
+        total_tanimoto / n
+    );
+    println!(
+        "---------------------------------------------------------------------------------------------------------\n"
+    );
 }

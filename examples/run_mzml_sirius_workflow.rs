@@ -38,17 +38,28 @@ fn main() {
 
     println!("Executing end-to-end DBSCAN clustering + SIRIUS formula annotation...");
     let t0 = Instant::now();
-    let result = workflow.run_on_file(mzml_path).expect("Failed to execute workflow on mzML file");
+    let result = workflow
+        .run_on_file(mzml_path)
+        .expect("Failed to execute workflow on mzML file");
     let elapsed = t0.elapsed();
 
     println!("\n=========================================================================");
     println!("                           WORKFLOW SUMMARY");
     println!("=========================================================================");
-    println!("Total Spectra Ingested:   {}", result.total_spectra_ingested);
+    println!(
+        "Total Spectra Ingested:   {}",
+        result.total_spectra_ingested
+    );
     println!("Total Clusters Formed:    {}", result.total_clusters_formed);
-    println!("Total Annotated Clusters: {}", result.total_annotated_clusters);
+    println!(
+        "Total Annotated Clusters: {}",
+        result.total_annotated_clusters
+    );
     println!("Total Workflow Time:      {:.2} s", elapsed.as_secs_f64());
-    println!("Overall Throughput:       {:.1} spectra / sec", result.throughput_spectra_per_sec);
+    println!(
+        "Overall Throughput:       {:.1} spectra / sec",
+        result.throughput_spectra_per_sec
+    );
     println!("=========================================================================\n");
 
     println!("Top Representative Annotated Clusters:");
@@ -66,16 +77,11 @@ fn main() {
         if let Some(top) = cluster.top_candidate() {
             println!(
                 "  Top Formula:     {} (Exact Mass: {:.4} Da, Error: {:.2} ppm)",
-                top.formula,
-                top.exact_mass,
-                top.mass_error_ppm
+                top.formula, top.exact_mass, top.mass_error_ppm
             );
             println!(
                 "  Scores:          Total: {:<6.2} | Tree: {:<6.2} | Isotope: {:<6.2} | Prior: {:<6.2}",
-                top.total_score,
-                top.tree_score,
-                top.isotope_score,
-                top.prior_score
+                top.total_score, top.tree_score, top.isotope_score, top.prior_score
             );
             println!(
                 "  Tree Statistics: Explained Int: {:.1}% | Explained Peaks: {}/{} | Tree Nodes: {}",
@@ -98,11 +104,19 @@ fn main() {
                     .max_by(|a, b| a.intensity.total_cmp(&b.intensity))
                     .map(|p| p.intensity as f64)
             });
-            let src = if cluster.ms1_from_survey_scan { "MS1 survey scan" } else { "MS2-consensus fallback" };
+            let src = if cluster.ms1_from_survey_scan {
+                "MS1 survey scan"
+            } else {
+                "MS2-consensus fallback"
+            };
             match (env.len() >= 2, m0_obs) {
                 (true, Some(m0)) if m0 > 0.0 => {
                     let (theo0, _) = (theo[0].1, ());
-                    println!("\n  MS1 Isotope Fit [{src}] ({} peaks, score {:.2}):", env.len(), top.isotope_score);
+                    println!(
+                        "\n  MS1 Isotope Fit [{src}] ({} peaks, score {:.2}):",
+                        env.len(),
+                        top.isotope_score
+                    );
                     for (k, (mz, ab)) in theo.iter().take(3).enumerate() {
                         let obs = env
                             .iter()
@@ -111,12 +125,21 @@ fn main() {
                             .next();
                         let theo_ratio = ab / theo0;
                         match obs {
-                            Some(o) => println!("    M+{k}  m/z {mz:8.4}  theo {:5.2}x  obs {:5.2}x", theo_ratio, o),
-                            None => println!("    M+{k}  m/z {mz:8.4}  theo {:5.2}x  obs   --  (not found)", theo_ratio),
+                            Some(o) => println!(
+                                "    M+{k}  m/z {mz:8.4}  theo {:5.2}x  obs {:5.2}x",
+                                theo_ratio, o
+                            ),
+                            None => println!(
+                                "    M+{k}  m/z {mz:8.4}  theo {:5.2}x  obs   --  (not found)",
+                                theo_ratio
+                            ),
                         }
                     }
                 }
-                _ => println!("\n  MS1 Isotope Fit: no usable envelope (score {:.2})", top.isotope_score),
+                _ => println!(
+                    "\n  MS1 Isotope Fit: no usable envelope (score {:.2})",
+                    top.isotope_score
+                ),
             }
 
             if !top.tree.nodes.is_empty() {

@@ -157,16 +157,32 @@ impl GpuSimilarity {
             label: Some("upper_syrk_bg"),
             layout: &pipeline.get_bind_group_layout(0),
             entries: &[
-                wgpu::BindGroupEntry { binding: 0, resource: buffer_a.as_entire_binding() },
-                wgpu::BindGroupEntry { binding: 1, resource: buffer_c.as_entire_binding() },
-                wgpu::BindGroupEntry { binding: 2, resource: uniform_buffer.as_entire_binding() },
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: buffer_a.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: buffer_c.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: uniform_buffer.as_entire_binding(),
+                },
             ],
         });
 
         Some(Self {
-            device, queue, pipeline, bind_group,
-            buffer_a, buffer_c, staging_buffer, uniform_buffer,
-            max_m, k,
+            device,
+            queue,
+            pipeline,
+            bind_group,
+            buffer_a,
+            buffer_c,
+            staging_buffer,
+            uniform_buffer,
+            max_m,
+            k,
         })
     }
 
@@ -177,18 +193,24 @@ impl GpuSimilarity {
     /// Returns a `Vec<f32>` of length `n*(n+1)/2`.  Element (r, c) with r ≤ c
     /// is at index `r*(2*n - r - 1)/2 + c`.
     pub fn compute(&self, spectral_data: &[f32], n: usize) -> Vec<f32> {
-        debug_assert!(n <= self.max_m, "n={n} exceeds GpuSimilarity::max_m={}", self.max_m);
+        debug_assert!(
+            n <= self.max_m,
+            "n={n} exceeds GpuSimilarity::max_m={}",
+            self.max_m
+        );
         debug_assert_eq!(spectral_data.len(), n * self.k);
 
         let packed_size = n * (n + 1) / 2;
         let uniforms = [n as u32, self.k as u32, 0u32, 0u32];
 
-        self.queue.write_buffer(&self.uniform_buffer, 0, bytemuck::cast_slice(&uniforms));
-        self.queue.write_buffer(&self.buffer_a, 0, bytemuck::cast_slice(spectral_data));
+        self.queue
+            .write_buffer(&self.uniform_buffer, 0, bytemuck::cast_slice(&uniforms));
+        self.queue
+            .write_buffer(&self.buffer_a, 0, bytemuck::cast_slice(spectral_data));
 
-        let mut encoder = self.device.create_command_encoder(
-            &wgpu::CommandEncoderDescriptor { label: None },
-        );
+        let mut encoder = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: None });
         {
             let mut cpass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
                 label: Some("upper_syrk_triag"),
@@ -202,9 +224,7 @@ impl GpuSimilarity {
         }
 
         let copy_bytes = (packed_size * 4) as u64;
-        encoder.copy_buffer_to_buffer(
-            &self.buffer_c, 0, &self.staging_buffer, 0, copy_bytes,
-        );
+        encoder.copy_buffer_to_buffer(&self.buffer_c, 0, &self.staging_buffer, 0, copy_bytes);
         self.queue.submit(Some(encoder.finish()));
 
         let slice = self.staging_buffer.slice(0..copy_bytes);
@@ -219,7 +239,11 @@ impl GpuSimilarity {
         // A poll error (e.g. device lost) means the map callback may never
         // fire -- skip the blocking recv and return the zeroed buffer rather
         // than hang or panic the whole clustering run over a GPU hiccup.
-        if self.device.poll(wgpu::PollType::wait_indefinitely()).is_err() {
+        if self
+            .device
+            .poll(wgpu::PollType::wait_indefinitely())
+            .is_err()
+        {
             return result;
         }
         if let Ok(Ok(())) = rx.recv() {

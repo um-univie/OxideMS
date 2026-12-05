@@ -114,42 +114,42 @@ impl SpectrumAnnotator {
 
     fn init_common_losses(&mut self) {
         let common = [
-            ("H2O", 3.0),         // Water: 18.010565
-            ("CO", 2.5),          // Carbon monoxide: 27.994915
-            ("CO2", 3.0),         // Carbon dioxide: 43.989829
-            ("NH3", 2.5),         // Ammonia: 17.026549
-            ("H2S", 2.2),         // Hydrogen sulfide: 33.987721
-            ("HCN", 2.2),         // Hydrogen cyanide: 27.010899
-            ("C2H4", 2.0),        // Ethylene: 28.031300
-            ("CH2O", 2.2),        // Formaldehyde: 30.010565
-            ("CH4O", 2.2),        // Methanol: 32.026215
-            ("CH4", 1.8),         // Methane: 16.031300
-            ("C2H2", 1.8),        // Acetylene: 26.015650
-            ("H3PO4", 3.0),       // Phosphoric acid: 97.976896
-            ("HPO3", 2.2),        // Metaphosphoric acid: 79.966331
-            ("C2H4O2", 2.5),      // Acetic acid: 60.021129
-            ("C3H6", 2.0),        // Propene: 42.046950
-            ("C4H8", 2.0),        // Isobutene: 56.062600
-            ("C2H4O", 2.0),       // Acetaldehyde: 44.026215
-            ("C3H6O", 2.0),       // Acetone: 58.041865
-            ("CH2O2", 2.5),       // Formic acid: 46.005479
-            ("SO2", 2.5),         // Sulfur dioxide: 63.961901
-            ("SO3", 2.2),         // Sulfur trioxide: 79.956815
-            ("N2", 2.2),          // Nitrogen: 28.006148
-            ("C6H6", 1.8),        // Benzene: 78.046950
-            ("C6H6O", 2.2),       // Phenol: 94.041865
-            ("C7H6O2", 2.2),      // Benzoic acid: 122.036779
-            ("C6H10O5", 3.0),     // Hexose loss (glucose/galactose): 162.052823
-            ("C5H8O4", 2.5),      // Pentose loss (ribose/xylose): 132.042259
-            ("C2H7N", 2.0),       // Dimethylamine: 45.057849
-            ("CH5N", 2.0),        // Methylamine: 31.042199
-            ("HNCO", 2.0),        // Isocyanic acid: 43.005814
-            ("C2H2O", 2.0),       // Ketene: 42.010565
-            ("H2", 1.5),          // Hydrogen: 2.015650
-            ("CH2", 1.2),         // Carbene / methylene chain: 14.015650
-            ("C3H4", 1.2),        // Propyne/allene: 40.031300
-            ("C4H6", 1.2),        // Butadiene: 54.046950
-            ("C5H8", 1.2),        // Isoprene: 68.062600
+            ("H2O", 3.0),     // Water: 18.010565
+            ("CO", 2.5),      // Carbon monoxide: 27.994915
+            ("CO2", 3.0),     // Carbon dioxide: 43.989829
+            ("NH3", 2.5),     // Ammonia: 17.026549
+            ("H2S", 2.2),     // Hydrogen sulfide: 33.987721
+            ("HCN", 2.2),     // Hydrogen cyanide: 27.010899
+            ("C2H4", 2.0),    // Ethylene: 28.031300
+            ("CH2O", 2.2),    // Formaldehyde: 30.010565
+            ("CH4O", 2.2),    // Methanol: 32.026215
+            ("CH4", 1.8),     // Methane: 16.031300
+            ("C2H2", 1.8),    // Acetylene: 26.015650
+            ("H3PO4", 3.0),   // Phosphoric acid: 97.976896
+            ("HPO3", 2.2),    // Metaphosphoric acid: 79.966331
+            ("C2H4O2", 2.5),  // Acetic acid: 60.021129
+            ("C3H6", 2.0),    // Propene: 42.046950
+            ("C4H8", 2.0),    // Isobutene: 56.062600
+            ("C2H4O", 2.0),   // Acetaldehyde: 44.026215
+            ("C3H6O", 2.0),   // Acetone: 58.041865
+            ("CH2O2", 2.5),   // Formic acid: 46.005479
+            ("SO2", 2.5),     // Sulfur dioxide: 63.961901
+            ("SO3", 2.2),     // Sulfur trioxide: 79.956815
+            ("N2", 2.2),      // Nitrogen: 28.006148
+            ("C6H6", 1.8),    // Benzene: 78.046950
+            ("C6H6O", 2.2),   // Phenol: 94.041865
+            ("C7H6O2", 2.2),  // Benzoic acid: 122.036779
+            ("C6H10O5", 3.0), // Hexose loss (glucose/galactose): 162.052823
+            ("C5H8O4", 2.5),  // Pentose loss (ribose/xylose): 132.042259
+            ("C2H7N", 2.0),   // Dimethylamine: 45.057849
+            ("CH5N", 2.0),    // Methylamine: 31.042199
+            ("HNCO", 2.0),    // Isocyanic acid: 43.005814
+            ("C2H2O", 2.0),   // Ketene: 42.010565
+            ("H2", 1.5),      // Hydrogen: 2.015650
+            ("CH2", 1.2),     // Carbene / methylene chain: 14.015650
+            ("C3H4", 1.2),    // Propyne/allene: 40.031300
+            ("C4H6", 1.2),    // Butadiene: 54.046950
+            ("C5H8", 1.2),    // Isoprene: 68.062600
         ];
 
         for (formula_str, bonus) in common {
@@ -178,11 +178,7 @@ impl SpectrumAnnotator {
         if let Some(&bonus) = self.common_losses.get(loss) {
             return bonus;
         }
-        if loss.is_radical() {
-            -3.5
-        } else {
-            0.0
-        }
+        if loss.is_radical() { -3.5 } else { 0.0 }
     }
 
     /// Annotates every fragment peak in an MS/MS spectrum with candidate sub-formulas
@@ -209,7 +205,12 @@ impl SpectrumAnnotator {
                 tolerance,
             )
         } else {
-            self.decompose_with(self.generator_fclbr.as_ref(), peaks, precursor_formula, tolerance)
+            self.decompose_with(
+                self.generator_fclbr.as_ref(),
+                peaks,
+                precursor_formula,
+                tolerance,
+            )
         }
     }
 
@@ -220,7 +221,11 @@ impl SpectrumAnnotator {
         precursor_formula: &Formula,
         tolerance: MassTolerance,
     ) -> Vec<AnnotatedPeak> {
-        let max_intensity = peaks.iter().map(|p| p.intensity).fold(0.0f32, f32::max).max(1e-6);
+        let max_intensity = peaks
+            .iter()
+            .map(|p| p.intensity)
+            .fold(0.0f32, f32::max)
+            .max(1e-6);
 
         let mut annotated = Vec::with_capacity(peaks.len());
 
@@ -244,7 +249,9 @@ impl SpectrumAnnotator {
                         tolerance,
                         &self.rules,
                     );
-                    let scored_even = self.scorer.rank_fragment_candidates(&cands_even, neutral_even);
+                    let scored_even = self
+                        .scorer
+                        .rank_fragment_candidates(&cands_even, neutral_even);
                     scored_candidates.extend(scored_even);
                 }
 
@@ -258,7 +265,9 @@ impl SpectrumAnnotator {
                             tolerance,
                             &self.rules,
                         );
-                        let scored_parent = self.scorer.rank_fragment_candidates(&cands_parent, neutral_parent_adduct);
+                        let scored_parent = self
+                            .scorer
+                            .rank_fragment_candidates(&cands_parent, neutral_parent_adduct);
                         scored_candidates.extend(scored_parent);
                     }
                 }
@@ -284,8 +293,9 @@ impl SpectrumAnnotator {
                             tolerance,
                             &self.rules,
                         );
-                        let scored_radical =
-                            self.scorer.rank_fragment_candidates(&cands_radical, neutral_rad);
+                        let scored_radical = self
+                            .scorer
+                            .rank_fragment_candidates(&cands_radical, neutral_rad);
                         scored_candidates.extend(scored_radical);
                     }
                 }
@@ -302,7 +312,9 @@ impl SpectrumAnnotator {
 
             let mut deduplicated = Vec::new();
             for cand in scored_candidates {
-                if deduplicated.last().map(|prev: &ScoredFormula| prev.formula) != Some(cand.formula) {
+                if deduplicated.last().map(|prev: &ScoredFormula| prev.formula)
+                    != Some(cand.formula)
+                {
                     deduplicated.push(cand);
                 }
             }

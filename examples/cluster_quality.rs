@@ -17,7 +17,10 @@ fn main() {
     // keep a copy around for the (optional) quality-metric pass afterwards.
     let t1 = std::time::Instant::now();
     let spectra_for_quality = experiment.spectra.clone();
-    println!("Cloned spectra for quality pass in {:.3}s", t1.elapsed().as_secs_f64());
+    println!(
+        "Cloned spectra for quality pass in {:.3}s",
+        t1.elapsed().as_secs_f64()
+    );
 
     let t2 = std::time::Instant::now();
     experiment.prepare_clustering();
@@ -31,7 +34,10 @@ fn main() {
 
     let t3 = std::time::Instant::now();
     let quality = experiment.calculate_cluster_quality_metrics(&clusters, &spectra_for_quality);
-    println!("Computed quality metrics in {:.3}s", t3.elapsed().as_secs_f64());
+    println!(
+        "Computed quality metrics in {:.3}s",
+        t3.elapsed().as_secs_f64()
+    );
 
     let avg_cohesions: Vec<f64> = quality.iter().map(|q| q.avg_cohesion).collect();
     let min_cohesions: Vec<f64> = quality.iter().map(|q| q.min_cohesion).collect();

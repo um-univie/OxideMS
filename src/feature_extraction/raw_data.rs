@@ -125,7 +125,12 @@ impl Ms1Run {
 
         for item in results {
             match item {
-                ParsedSpectrumItem::Ms1 { scan_no, rt, mut mzs, mut ints } => {
+                ParsedSpectrumItem::Ms1 {
+                    scan_no,
+                    rt,
+                    mut mzs,
+                    mut ints,
+                } => {
                     scan_rts.push(rt);
                     scan_numbers.push(scan_no);
 
@@ -251,31 +256,47 @@ fn parse_spectrum_selective(slice: &[u8], default_id: usize) -> Option<ParsedSpe
     let mut intensity_array: Vec<f32> = Vec::new();
 
     while pos < len {
-        let Some(rel_lt) = memchr::memchr(b'<', &slice[pos..]) else { break; };
+        let Some(rel_lt) = memchr::memchr(b'<', &slice[pos..]) else {
+            break;
+        };
         let lt = pos + rel_lt;
         let after_lt = lt + 1;
-        if after_lt >= len { break; }
+        if after_lt >= len {
+            break;
+        }
 
         match slice[after_lt] {
             b'/' => {
-                let Some(rel_gt) = memchr::memchr(b'>', &slice[after_lt..]) else { break; };
+                let Some(rel_gt) = memchr::memchr(b'>', &slice[after_lt..]) else {
+                    break;
+                };
                 let gt = after_lt + rel_gt;
                 let name = slice[after_lt + 1..gt].trim_ascii();
-                if name == b"spectrum" { break; }
-                else if name == b"precursor" { in_precursor = false; }
+                if name == b"spectrum" {
+                    break;
+                } else if name == b"precursor" {
+                    in_precursor = false;
+                }
                 pos = gt + 1;
             }
             b'?' | b'!' => {
-                let Some(rel_gt) = memchr::memchr(b'>', &slice[after_lt..]) else { break; };
+                let Some(rel_gt) = memchr::memchr(b'>', &slice[after_lt..]) else {
+                    break;
+                };
                 pos = after_lt + rel_gt + 1;
             }
             _ => {
-                let Some(rel_gt) = memchr::memchr(b'>', &slice[after_lt..]) else { break; };
+                let Some(rel_gt) = memchr::memchr(b'>', &slice[after_lt..]) else {
+                    break;
+                };
                 let gt = after_lt + rel_gt;
                 let self_closing = gt > after_lt && slice[gt - 1] == b'/';
                 let tag_end = if self_closing { gt - 1 } else { gt };
                 let tag_bytes = &slice[after_lt..tag_end];
-                let name_end = tag_bytes.iter().position(|b| b.is_ascii_whitespace()).unwrap_or(tag_bytes.len());
+                let name_end = tag_bytes
+                    .iter()
+                    .position(|b| b.is_ascii_whitespace())
+                    .unwrap_or(tag_bytes.len());
                 let name = &tag_bytes[..name_end];
                 let attrs = &tag_bytes[name_end..];
 
@@ -283,7 +304,10 @@ fn parse_spectrum_selective(slice: &[u8], default_id: usize) -> Option<ParsedSpe
                     b"spectrum" if scan_number.is_none() => {
                         if let Some(v) = find_attr(attrs, b"id") {
                             if let Ok(s) = std::str::from_utf8(v) {
-                                scan_number = s.split_whitespace().find_map(|t| t.strip_prefix("scan=").and_then(|n| n.parse::<usize>().ok()));
+                                scan_number = s.split_whitespace().find_map(|t| {
+                                    t.strip_prefix("scan=")
+                                        .and_then(|n| n.parse::<usize>().ok())
+                                });
                             }
                         }
                     }
@@ -318,15 +342,18 @@ fn parse_spectrum_selective(slice: &[u8], default_id: usize) -> Option<ParsedSpe
                                     charge = find_attr(attrs, b"value")
                                         .and_then(|v| std::str::from_utf8(v).ok())
                                         .and_then(|s| s.parse::<f64>().ok())
-                                        .map(|v| v as i8).unwrap_or(0);
+                                        .map(|v| v as i8)
+                                        .unwrap_or(0);
                                 }
                                 b"MS:1000016" => {
                                     if let Some(t) = find_attr(attrs, b"value")
                                         .and_then(|v| std::str::from_utf8(v).ok())
                                         .and_then(|s| s.parse::<f64>().ok())
                                     {
-                                        let is_min = find_attr(attrs, b"unitAccession") == Some(b"UO:0000031");
-                                        rt_sec = Some(if is_min { (t * 60.0) as f32 } else { t as f32 });
+                                        let is_min = find_attr(attrs, b"unitAccession")
+                                            == Some(b"UO:0000031");
+                                        rt_sec =
+                                            Some(if is_min { (t * 60.0) as f32 } else { t as f32 });
                                     }
                                 }
                                 b"MS:1000511" if !in_precursor => {
@@ -349,14 +376,18 @@ fn parse_spectrum_selective(slice: &[u8], default_id: usize) -> Option<ParsedSpe
                     }
                     b"binary" if !self_closing => {
                         let text_start = gt + 1;
-                        let Some(rel_end) = memmem::find(&slice[text_start..], b"</binary>") else { return None; };
+                        let Some(rel_end) = memmem::find(&slice[text_start..], b"</binary>") else {
+                            return None;
+                        };
                         let text_end = text_start + rel_end;
                         if current_array_kind != ArrayKind::Other {
                             let text = slice[text_start..text_end].trim_ascii();
                             if let Ok(raw) = BASE64.decode(text) {
                                 let decompressed = if current_compressed {
                                     let mut out = vec![0u8; raw.len() * 5];
-                                    unsafe { out.set_len(out.capacity()); }
+                                    unsafe {
+                                        out.set_len(out.capacity());
+                                    }
                                     let mut decompressor = libdeflater::Decompressor::new();
                                     if let Ok(n) = decompressor.zlib_decompress(&raw, &mut out) {
                                         out.truncate(n);
@@ -372,22 +403,32 @@ fn parse_spectrum_selective(slice: &[u8], default_id: usize) -> Option<ParsedSpe
                                     ArrayKind::Mz => {
                                         if current_f32 {
                                             for c in decompressed.chunks_exact(4) {
-                                                mz_array.push(f32::from_le_bytes(c.try_into().unwrap()) as f64);
+                                                mz_array.push(f32::from_le_bytes(
+                                                    c.try_into().unwrap(),
+                                                )
+                                                    as f64);
                                             }
                                         } else {
                                             for c in decompressed.chunks_exact(8) {
-                                                mz_array.push(f64::from_le_bytes(c.try_into().unwrap()));
+                                                mz_array.push(f64::from_le_bytes(
+                                                    c.try_into().unwrap(),
+                                                ));
                                             }
                                         }
                                     }
                                     ArrayKind::Intensity => {
                                         if current_f32 {
                                             for c in decompressed.chunks_exact(4) {
-                                                intensity_array.push(f32::from_le_bytes(c.try_into().unwrap()));
+                                                intensity_array.push(f32::from_le_bytes(
+                                                    c.try_into().unwrap(),
+                                                ));
                                             }
                                         } else {
                                             for c in decompressed.chunks_exact(8) {
-                                                intensity_array.push(f64::from_le_bytes(c.try_into().unwrap()) as f32);
+                                                intensity_array.push(f64::from_le_bytes(
+                                                    c.try_into().unwrap(),
+                                                )
+                                                    as f32);
                                             }
                                         }
                                     }
@@ -428,23 +469,43 @@ fn find_attr<'a>(attrs: &'a [u8], key: &[u8]) -> Option<&'a [u8]> {
     let n = attrs.len();
     let mut i = 0;
     while i < n {
-        while i < n && attrs[i].is_ascii_whitespace() { i += 1; }
+        while i < n && attrs[i].is_ascii_whitespace() {
+            i += 1;
+        }
         let key_start = i;
-        while i < n && !attrs[i].is_ascii_whitespace() && attrs[i] != b'=' { i += 1; }
+        while i < n && !attrs[i].is_ascii_whitespace() && attrs[i] != b'=' {
+            i += 1;
+        }
         let key_end = i;
-        if key_start == key_end { break; }
-        while i < n && attrs[i].is_ascii_whitespace() { i += 1; }
-        if i >= n || attrs[i] != b'=' { break; }
+        if key_start == key_end {
+            break;
+        }
+        while i < n && attrs[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        if i >= n || attrs[i] != b'=' {
+            break;
+        }
         i += 1;
-        while i < n && attrs[i].is_ascii_whitespace() { i += 1; }
-        if i >= n { break; }
+        while i < n && attrs[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        if i >= n {
+            break;
+        }
         let quote = attrs[i];
-        if quote != b'"' && quote != b'\'' { break; }
+        if quote != b'"' && quote != b'\'' {
+            break;
+        }
         i += 1;
         let val_start = i;
-        while i < n && attrs[i] != quote { i += 1; }
+        while i < n && attrs[i] != quote {
+            i += 1;
+        }
         let val_end = i;
-        if i < n { i += 1; }
+        if i < n {
+            i += 1;
+        }
         if &attrs[key_start..key_end] == key {
             return Some(&attrs[val_start..val_end]);
         }

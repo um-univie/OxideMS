@@ -1,4 +1,4 @@
-use super::element::{Element, get_element_isotopes, ALL_ELEMENTS};
+use super::element::{ALL_ELEMENTS, Element, get_element_isotopes};
 use super::formula::Formula;
 use crate::spectrum::Peak;
 use crate::workflow::MassTolerance;
@@ -8,8 +8,8 @@ use std::cmp::Ordering;
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct TheoreticalIsotopePeak {
     pub mz: f64,
-    pub abundance: f64,          // Fractional abundance (sums to 1.0 across cluster)
-    pub nominal_delta: usize,    // 0 = M, 1 = M+1, 2 = M+2, ...
+    pub abundance: f64,       // Fractional abundance (sums to 1.0 across cluster)
+    pub nominal_delta: usize, // 0 = M, 1 = M+1, 2 = M+2, ...
 }
 
 /// A candidate molecular formula with detailed probabilistic scores
@@ -65,7 +65,10 @@ impl PartialOrd for ScoredFormula {
 const RADICAL_FRAGMENT_PENALTY: f64 = -0.5;
 
 /// Computes theoretical isotope distributions using polynomial expansion
-pub fn calculate_isotope_distribution(formula: &Formula, max_nominal_delta: usize) -> Vec<TheoreticalIsotopePeak> {
+pub fn calculate_isotope_distribution(
+    formula: &Formula,
+    max_nominal_delta: usize,
+) -> Vec<TheoreticalIsotopePeak> {
     let max_k = max_nominal_delta + 1;
     let mut dist = vec![(0.0f64, 0.0f64); max_k];
     dist[0] = (0.0, 1.0); // Start with 1.0 at M+0
@@ -138,10 +141,10 @@ pub struct FormulaScorer {
 impl Default for FormulaScorer {
     fn default() -> Self {
         Self {
-            mass_sigma_ppm: 3.0,          // 3 ppm standard deviation for high-res Orbitrap
-            mass_sigma_min_da: 0.001,     // minimum 1 mDa uncertainty
-            isotope_sigma_int: 0.10,      // 10% realistic experimental intensity uncertainty
-            max_isotope_peaks: 5,         // Compare up to M+4
+            mass_sigma_ppm: 3.0,      // 3 ppm standard deviation for high-res Orbitrap
+            mass_sigma_min_da: 0.001, // minimum 1 mDa uncertainty
+            isotope_sigma_int: 0.10,  // 10% realistic experimental intensity uncertainty
+            max_isotope_peaks: 5,     // Compare up to M+4
             missing_peak_penalty: -5.0,
         }
     }
@@ -281,8 +284,10 @@ impl FormulaScorer {
                     let mass_acc = if k >= 2 && has_fine_structure {
                         // Widen mass accuracy sigma in quadrature for resolved fine structure
                         let delta_m = theor_mz - p.mz;
-                        let base_sigma = (p.mz * self.mass_sigma_ppm * 1e-6).max(self.mass_sigma_min_da);
-                        let eff_sigma = (base_sigma * base_sigma + (0.006 / z) * (0.006 / z)).sqrt();
+                        let base_sigma =
+                            (p.mz * self.mass_sigma_ppm * 1e-6).max(self.mass_sigma_min_da);
+                        let eff_sigma =
+                            (base_sigma * base_sigma + (0.006 / z) * (0.006 / z)).sqrt();
                         let z_m = delta_m / eff_sigma;
                         -0.5 * (z_m * z_m) - (eff_sigma * (2.0 * std::f64::consts::PI).sqrt()).ln()
                     } else {
@@ -469,7 +474,11 @@ impl FormulaScorer {
         for s in &mut scored {
             // `rank` charged the whole-molecule prior; swap in the fragment prior.
             let delta = self.score_prior_fragment(&s.formula) - self.score_prior(&s.formula);
-            let radical = if s.formula.is_radical() { RADICAL_FRAGMENT_PENALTY } else { 0.0 };
+            let radical = if s.formula.is_radical() {
+                RADICAL_FRAGMENT_PENALTY
+            } else {
+                0.0
+            };
             s.prior_score += delta + radical;
             s.total_score += delta + radical;
         }
@@ -521,16 +530,32 @@ mod tests {
 
         // M+0 sits at the monoisotopic mass; each nominal step is ~1 Da heavier
         // and strictly increasing.
-        assert!((dist[0].mz - mono).abs() < 0.05, "M+0 at {} want {mono}", dist[0].mz);
+        assert!(
+            (dist[0].mz - mono).abs() < 0.05,
+            "M+0 at {} want {mono}",
+            dist[0].mz
+        );
         for w in dist.windows(2) {
             let step = w[1].mz - w[0].mz;
-            assert!((0.9..1.1).contains(&step), "nominal step {step} out of range");
+            assert!(
+                (0.9..1.1).contains(&step),
+                "nominal step {step} out of range"
+            );
         }
         // Di-bromine signature: M+2 is the tallest peak, M+4 comparable to M+0.
         let ab: Vec<f64> = dist.iter().map(|p| p.abundance).collect();
-        assert!(ab[2] > ab[0] && ab[2] > ab[4], "M+2 should dominate: {ab:?}");
-        assert!(ab[4] > 0.5 * ab[0], "M+4 should be substantial for Br2: {ab:?}");
-        assert!((ab.iter().sum::<f64>() - 1.0).abs() < 1e-6, "abundances normalized");
+        assert!(
+            ab[2] > ab[0] && ab[2] > ab[4],
+            "M+2 should dominate: {ab:?}"
+        );
+        assert!(
+            ab[4] > 0.5 * ab[0],
+            "M+4 should be substantial for Br2: {ab:?}"
+        );
+        assert!(
+            (ab.iter().sum::<f64>() - 1.0).abs() < 1e-6,
+            "abundances normalized"
+        );
     }
 
     #[test]
@@ -558,7 +583,10 @@ mod tests {
         let decoy = Formula::from_str("C13H18BrCl2N2O").unwrap();
         let s_decoy = scorer.score_isotope_pattern_with_adduct(&decoy, &ms1, prec_mz, &adduct, tol);
         assert!(s_truth > 0.0, "truth should score positive: {s_truth}");
-        assert!(s_truth > s_decoy + 3.0, "truth {s_truth} vs decoy {s_decoy}");
+        assert!(
+            s_truth > s_decoy + 3.0,
+            "truth {s_truth} vs decoy {s_decoy}"
+        );
     }
 
     #[test]
@@ -574,11 +602,26 @@ mod tests {
         let prec_mz = adduct.neutral_mass_to_ion_mz(truth.exact_mass());
 
         let ms1 = vec![
-            Peak { mz: 161.986973, intensity: 8871631.0 },   // M0 (err -1.3 ppm)
-            Peak { mz: 162.989110, intensity: 571234.9 },    // M+1
-            Peak { mz: 163.983980, intensity: 5486951.0 },   // M+2 (Cl2 doublet)
-            Peak { mz: 164.984310, intensity: 12304382.0 },  // M+3 contaminant (138% of M0!)
-            Peak { mz: 165.981090, intensity: 924600.1 },    // M+4
+            Peak {
+                mz: 161.986973,
+                intensity: 8871631.0,
+            }, // M0 (err -1.3 ppm)
+            Peak {
+                mz: 162.989110,
+                intensity: 571234.9,
+            }, // M+1
+            Peak {
+                mz: 163.983980,
+                intensity: 5486951.0,
+            }, // M+2 (Cl2 doublet)
+            Peak {
+                mz: 164.984310,
+                intensity: 12304382.0,
+            }, // M+3 contaminant (138% of M0!)
+            Peak {
+                mz: 165.981090,
+                intensity: 924600.1,
+            }, // M+4
         ];
 
         let s_truth = scorer.score_isotope_pattern_with_adduct(&truth, &ms1, prec_mz, &adduct, tol);
@@ -586,8 +629,14 @@ mod tests {
         let decoy = Formula::from_str("C3H5Cl3N").unwrap();
         let s_decoy = scorer.score_isotope_pattern_with_adduct(&decoy, &ms1, prec_mz, &adduct, tol);
 
-        assert!(s_truth > 0.0, "truth must score positive despite M+3 contaminant: {s_truth}");
-        assert!(s_truth > s_decoy + 5.0, "truth ({s_truth}) must decisively beat decoy ({s_decoy})");
+        assert!(
+            s_truth > 0.0,
+            "truth must score positive despite M+3 contaminant: {s_truth}"
+        );
+        assert!(
+            s_truth > s_decoy + 5.0,
+            "truth ({s_truth}) must decisively beat decoy ({s_decoy})"
+        );
     }
 
     #[test]
@@ -608,12 +657,22 @@ mod tests {
 
         // Resolved 37Cl peak is shifted by 8 mDa from the isobaric centroid
         let ms1 = vec![
-            Peak { mz: m0_mz, intensity: 10000.0 },
-            Peak { mz: m2_theor_mz - 0.008, intensity: 6400.0 },
+            Peak {
+                mz: m0_mz,
+                intensity: 10000.0,
+            },
+            Peak {
+                mz: m2_theor_mz - 0.008,
+                intensity: 6400.0,
+            },
         ];
 
-        let s_truth = scorer.score_isotope_pattern_with_adduct(&truth, &ms1, prec_mz, &adduct, tight_tol);
-        assert!(s_truth > 0.0, "resolved 37Cl peak must be matched and score positive: {s_truth}");
+        let s_truth =
+            scorer.score_isotope_pattern_with_adduct(&truth, &ms1, prec_mz, &adduct, tight_tol);
+        assert!(
+            s_truth > 0.0,
+            "resolved 37Cl peak must be matched and score positive: {s_truth}"
+        );
     }
 
     #[test]
@@ -624,20 +683,35 @@ mod tests {
         let truth = Formula::from_str("C6H12O6").unwrap();
         let prec_mz = adduct.neutral_mass_to_ion_mz(truth.exact_mass());
 
-        let ms1 = vec![
-            Peak { mz: prec_mz, intensity: 10000.0 },
-        ];
+        let ms1 = vec![Peak {
+            mz: prec_mz,
+            intensity: 10000.0,
+        }];
 
         // Candidate with mismatched formula (100 ppm away)
         let mismatch = Formula::from_str("C6H12O5S").unwrap();
-        let s_mismatch = scorer.score_isotope_pattern_with_adduct(&mismatch, &ms1, prec_mz, &adduct, tol);
-        assert!(s_mismatch <= -5.0, "mismatched candidate when precursor is present should be penalized: {s_mismatch}");
+        let s_mismatch =
+            scorer.score_isotope_pattern_with_adduct(&mismatch, &ms1, prec_mz, &adduct, tol);
+        assert!(
+            s_mismatch <= -5.0,
+            "mismatched candidate when precursor is present should be penalized: {s_mismatch}"
+        );
 
         // Envelope with no precursor peak at all (uninformative)
-        let ms1_empty_prec = vec![
-            Peak { mz: prec_mz + 50.0, intensity: 10000.0 },
-        ];
-        let s_uninformative = scorer.score_isotope_pattern_with_adduct(&truth, &ms1_empty_prec, prec_mz, &adduct, tol);
-        assert_eq!(s_uninformative, 0.0, "missing precursor evidence should be neutral (0.0)");
+        let ms1_empty_prec = vec![Peak {
+            mz: prec_mz + 50.0,
+            intensity: 10000.0,
+        }];
+        let s_uninformative = scorer.score_isotope_pattern_with_adduct(
+            &truth,
+            &ms1_empty_prec,
+            prec_mz,
+            &adduct,
+            tol,
+        );
+        assert_eq!(
+            s_uninformative, 0.0,
+            "missing precursor evidence should be neutral (0.0)"
+        );
     }
 }

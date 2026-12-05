@@ -28,7 +28,10 @@ struct EvalRecord {
 
 fn main() {
     let gnps_path_arg = std::env::args().nth(1).unwrap_or_else(|| {
-        eprintln!("usage: {} <GNPS spectral library .mgf>", env!("CARGO_CRATE_NAME"));
+        eprintln!(
+            "usage: {} <GNPS spectral library .mgf>",
+            env!("CARGO_CRATE_NAME")
+        );
         std::process::exit(2)
     });
     let gnps_path = gnps_path_arg.as_str();
@@ -40,8 +43,14 @@ fn main() {
     let mut parser = MgfParser::default();
     println!("Ingesting GNPS reference library...");
     let t0 = Instant::now();
-    let records = parser.parse_file(gnps_path).expect("Failed to parse ALL_GNPS.mgf");
-    println!("Ingested {} spectra in {:.2}s.\n", records.len(), t0.elapsed().as_secs_f64());
+    let records = parser
+        .parse_file(gnps_path)
+        .expect("Failed to parse ALL_GNPS.mgf");
+    println!(
+        "Ingested {} spectra in {:.2}s.\n",
+        records.len(),
+        t0.elapsed().as_secs_f64()
+    );
 
     let target_counts = [1000, 5000, 10000, 25000];
     let max_needed = *target_counts.last().unwrap();
@@ -66,7 +75,10 @@ fn main() {
         };
 
         let exact_mass = true_formula.exact_mass();
-        if !(100.0..=650.0).contains(&exact_mass) || record.peaks().len() < 3 || record.peaks().len() > 100 {
+        if !(100.0..=650.0).contains(&exact_mass)
+            || record.peaks().len() < 3
+            || record.peaks().len() > 100
+        {
             continue;
         }
 
@@ -92,7 +104,12 @@ fn main() {
             continue;
         }
 
-        let max_int = record.peaks().iter().map(|p| p.intensity).fold(0.0f32, f32::max).max(1e-6);
+        let max_int = record
+            .peaks()
+            .iter()
+            .map(|p| p.intensity)
+            .fold(0.0f32, f32::max)
+            .max(1e-6);
         let mut clean_peaks: Vec<Peak> = record
             .peaks()
             .iter()
@@ -116,13 +133,20 @@ fn main() {
         });
     }
 
-    println!("Dataset prepared with {} ground-truth spectra.\n", all_eval_records.len());
-    println!("-----------------------------------------------------------------------------------------");
+    println!(
+        "Dataset prepared with {} ground-truth spectra.\n",
+        all_eval_records.len()
+    );
+    println!(
+        "-----------------------------------------------------------------------------------------"
+    );
     println!(
         "{:<8} | {:<12} | {:<12} | {:<12} | {:<14} | {:<12}",
         "N", "Time (s)", "Throughput", "Latency/spec", "Top-1 Acc (%)", "Top-5 Acc (%)"
     );
-    println!("-----------------------------------------------------------------------------------------");
+    println!(
+        "-----------------------------------------------------------------------------------------"
+    );
 
     let rules = ChemicalRules::default();
     let tolerance = MassTolerance::Ppm(15.0);
@@ -170,7 +194,11 @@ fn main() {
                     &tree_builder_pos
                 };
 
-                let mut scored_trees = tree_builder.build_trees_for_candidates(&candidate_precursors, r.pepmass, &r.peaks);
+                let mut scored_trees = tree_builder.build_trees_for_candidates(
+                    &candidate_precursors,
+                    r.pepmass,
+                    &r.peaks,
+                );
                 scored_trees.sort_by(|a, b| b.1.total_score.total_cmp(&a.1.total_score));
 
                 let rank = scored_trees
@@ -204,5 +232,7 @@ fn main() {
         );
     }
 
-    println!("-----------------------------------------------------------------------------------------\n");
+    println!(
+        "-----------------------------------------------------------------------------------------\n"
+    );
 }

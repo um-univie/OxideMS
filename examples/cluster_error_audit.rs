@@ -24,9 +24,9 @@
 
 use oxidems_lib::clustering::cluster::experiment::SpectralExperiment;
 use oxidems_lib::clustering::similarities::branching_cosine_sim;
+use rand::SeedableRng;
 use rand::rngs::StdRng;
 use rand::seq::SliceRandom;
-use rand::SeedableRng;
 use rayon::prelude::*;
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader};
@@ -53,11 +53,19 @@ struct Labelled {
 
 impl Labelled {
     fn hashed_cos(&self, a: usize, b: usize) -> f32 {
-        let (x, y) = (&self.hashed[a * self.dim..(a + 1) * self.dim], &self.hashed[b * self.dim..(b + 1) * self.dim]);
+        let (x, y) = (
+            &self.hashed[a * self.dim..(a + 1) * self.dim],
+            &self.hashed[b * self.dim..(b + 1) * self.dim],
+        );
         x.iter().zip(y).map(|(p, q)| p * q).sum()
     }
     fn exact_cos(&self, a: usize, b: usize) -> f32 {
-        branching_cosine_sim(&self.bins[a].0, &self.bins[a].1, &self.bins[b].0, &self.bins[b].1)
+        branching_cosine_sim(
+            &self.bins[a].0,
+            &self.bins[a].1,
+            &self.bins[b].0,
+            &self.bins[b].1,
+        )
     }
 }
 
@@ -98,10 +106,20 @@ fn quantiles(values: &mut [f32]) -> String {
     format!("p10 {:.2} median {:.2} p90 {:.2}", q(0.1), q(0.5), q(0.9))
 }
 
-fn audit(run: &Run, falcon: &Run, lab: &Labelled, peptides: &[String], sizes_of_all: &HashMap<i64, usize>, tolerance_at: &dyn Fn(f64) -> f64) {
+fn audit(
+    run: &Run,
+    falcon: &Run,
+    lab: &Labelled,
+    peptides: &[String],
+    sizes_of_all: &HashMap<i64, usize>,
+    tolerance_at: &dyn Fn(f64) -> f64,
+) {
     let t = run.threshold;
     let mut rng = StdRng::seed_from_u64(17);
-    println!("\n================ {} (threshold {t}) ================", run.name);
+    println!(
+        "\n================ {} (threshold {t}) ================",
+        run.name
+    );
 
     // ---- wrong merges ----
     let mut by_cluster: HashMap<i64, Vec<usize>> = HashMap::new();
@@ -149,8 +167,14 @@ fn audit(run: &Run, falcon: &Run, lab: &Labelled, peptides: &[String], sizes_of_
         }
         let mut top: Vec<(usize, u32)> = counts.iter().map(|(&p, &n)| (n, p)).collect();
         top.sort_unstable_by(|a, b| b.cmp(a));
-        let (lo, hi) = members.iter().fold((f64::MAX, f64::MIN), |(lo, hi), &m| (lo.min(lab.precursor_mz[m]), hi.max(lab.precursor_mz[m])));
-        let listing: Vec<String> = top.iter().take(3).map(|&(n, p)| format!("{} x{n}", peptides[p as usize])).collect();
+        let (lo, hi) = members.iter().fold((f64::MAX, f64::MIN), |(lo, hi), &m| {
+            (lo.min(lab.precursor_mz[m]), hi.max(lab.precursor_mz[m]))
+        });
+        let listing: Vec<String> = top
+            .iter()
+            .take(3)
+            .map(|&(n, p)| format!("{} x{n}", peptides[p as usize]))
+            .collect();
         println!(
             "    cluster of {} spectra ({} labelled, {} peptides, z={}, m/z {lo:.4}-{hi:.4}): {wrong:.0} wrong pairs; {}",
             sizes_of_all.get(&c).copied().unwrap_or(0),
@@ -181,7 +205,12 @@ fn audit(run: &Run, falcon: &Run, lab: &Labelled, peptides: &[String], sizes_of_
                     (false, false) => "chained (pair itself below threshold)",
                 };
                 *class.entry(name).or_default() += weight;
-                *relation.entry(related(&peptides[lab.peptide[a] as usize], &peptides[lab.peptide[b] as usize])).or_default() += weight;
+                *relation
+                    .entry(related(
+                        &peptides[lab.peptide[a] as usize],
+                        &peptides[lab.peptide[b] as usize],
+                    ))
+                    .or_default() += weight;
                 let (fa, fb) = (falcon.cluster_of[lab.ids[a]], falcon.cluster_of[lab.ids[b]]);
                 if fa >= 0 && fa == fb {
                     in_falcon += weight;
@@ -198,14 +227,22 @@ fn audit(run: &Run, falcon: &Run, lab: &Labelled, peptides: &[String], sizes_of_
     for (name, w) in rows {
         println!("    {:>5.1}%  {name}", 100.0 * w / weighted.max(1.0));
     }
-    println!("    hashed cosine {}; binned cosine {}", quantiles(&mut hashed_of_wrong), quantiles(&mut exact_of_wrong));
+    println!(
+        "    hashed cosine {}; binned cosine {}",
+        quantiles(&mut hashed_of_wrong),
+        quantiles(&mut exact_of_wrong)
+    );
     println!("  the two peptides:");
     let mut rows: Vec<_> = relation.into_iter().collect();
     rows.sort_unstable_by(|a, b| b.1.total_cmp(&a.1));
     for (name, w) in rows {
         println!("    {:>5.1}%  {name}", 100.0 * w / weighted.max(1.0));
     }
-    println!("  {:.1}% of these wrong pairs are also co-clustered by {}", 100.0 * in_falcon / weighted.max(1.0), falcon.name);
+    println!(
+        "  {:.1}% of these wrong pairs are also co-clustered by {}",
+        100.0 * in_falcon / weighted.max(1.0),
+        falcon.name
+    );
 
     // ---- missed merges ----
     let mut by_peptide: HashMap<u32, Vec<usize>> = HashMap::new();
@@ -268,11 +305,20 @@ fn audit(run: &Run, falcon: &Run, lab: &Labelled, peptides: &[String], sizes_of_
         println!("    {:>5.1}%  {name}", 100.0 * w / all_pairs.max(1.0));
     }
     let reach: f64 = versus.values().sum();
-    println!("  reachable same-peptide pairs, this run vs {}:", falcon.name);
+    println!(
+        "  reachable same-peptide pairs, this run vs {}:",
+        falcon.name
+    );
     for name in ["both", "this run only", "other only", "neither"] {
-        println!("    {:>5.1}%  {name}", 100.0 * versus.get(name).copied().unwrap_or(0.0) / reach.max(1.0));
+        println!(
+            "    {:>5.1}%  {name}",
+            100.0 * versus.get(name).copied().unwrap_or(0.0) / reach.max(1.0)
+        );
     }
-    println!("    our hashed cosine of pairs only the other merges: {}", quantiles(&mut falcon_only_cos));
+    println!(
+        "    our hashed cosine of pairs only the other merges: {}",
+        quantiles(&mut falcon_only_cos)
+    );
 }
 
 fn main() {
@@ -283,11 +329,16 @@ fn main() {
     let falcon_eps: f32 = args.next().expect("falcon eps").parse().unwrap();
 
     let mut truth: HashMap<(String, usize), String> = HashMap::new();
-    for line in BufReader::new(std::fs::File::open(&labels_path).unwrap()).lines().skip(1) {
+    for line in BufReader::new(std::fs::File::open(&labels_path).unwrap())
+        .lines()
+        .skip(1)
+    {
         let line = line.unwrap();
         let mut parts = line.splitn(3, ',');
         let usi: Vec<&str> = parts.next().unwrap().split(':').collect();
-        if let (Some(file), Some(Ok(scan)), Some(peptide)) = (usi.get(2), usi.get(4).map(|s| s.parse()), parts.next()) {
+        if let (Some(file), Some(Ok(scan)), Some(peptide)) =
+            (usi.get(2), usi.get(4).map(|s| s.parse()), parts.next())
+        {
             truth.insert((file.to_string(), scan), peptide.replace('I', "L"));
         }
     }
@@ -302,18 +353,32 @@ fn main() {
 
     let mut key_to_id: HashMap<(String, usize), usize> = HashMap::new();
     for (id, meta) in experiment.metadata.iter().enumerate() {
-        if let (Some(file), Some(scan)) = (experiment.file_names.get(meta.file_index), meta.scan_number) {
+        if let (Some(file), Some(scan)) =
+            (experiment.file_names.get(meta.file_index), meta.scan_number)
+        {
             key_to_id.insert((file.clone(), scan), id);
         }
     }
     let mut peptide_ids: HashMap<String, u32> = HashMap::new();
     let mut peptides: Vec<String> = Vec::new();
-    let mut lab = Labelled { ids: vec![], peptide: vec![], charge: vec![], precursor_mz: vec![], hashed: vec![], dim, bins: vec![] };
+    let mut lab = Labelled {
+        ids: vec![],
+        peptide: vec![],
+        charge: vec![],
+        precursor_mz: vec![],
+        hashed: vec![],
+        dim,
+        bins: vec![],
+    };
     let mut kept_labelled: Vec<usize> = Vec::new();
     for (slot, spectrum) in snapshot.iter().enumerate() {
         let id = spectrum.id as usize;
         let meta = &experiment.metadata[id];
-        let (Some(file), Some(scan)) = (experiment.file_names.get(meta.file_index), meta.scan_number) else { continue };
+        let (Some(file), Some(scan)) =
+            (experiment.file_names.get(meta.file_index), meta.scan_number)
+        else {
+            continue;
+        };
         if let Some(peptide) = truth.get(&(file.clone(), scan)) {
             let next = peptides.len() as u32;
             let pid = *peptide_ids.entry(peptide.clone()).or_insert_with(|| {
@@ -329,9 +394,12 @@ fn main() {
     }
     lab.hashed = vec![0.0; kept_labelled.len() * dim];
     let hasher = &experiment.engine.hasher;
-    lab.hashed.par_chunks_exact_mut(dim).zip(kept_labelled.par_iter()).for_each(|(buf, &slot)| {
-        hasher.into_vector_native(snapshot[slot].spectrum.peaks.as_slice(), true, buf);
-    });
+    lab.hashed
+        .par_chunks_exact_mut(dim)
+        .zip(kept_labelled.par_iter())
+        .for_each(|(buf, &slot)| {
+            hasher.into_vector_native(snapshot[slot].spectrum.peaks.as_slice(), true, buf);
+        });
     lab.bins = kept_labelled
         .par_iter()
         .map(|&slot| {
@@ -340,10 +408,18 @@ fn main() {
             (soa.mz_bins, soa.intensities)
         })
         .collect();
-    println!("{} labelled spectra kept, {} peptides", lab.ids.len(), peptides.len());
+    println!(
+        "{} labelled spectra kept, {} peptides",
+        lab.ids.len(),
+        peptides.len()
+    );
 
     // Falcon's assignments, joined by (file, scan).
-    let mut falcon = Run { name: format!("Falcon eps {falcon_eps}"), threshold: 1.0 - falcon_eps, cluster_of: vec![-1; n_ids] };
+    let mut falcon = Run {
+        name: format!("Falcon eps {falcon_eps}"),
+        threshold: 1.0 - falcon_eps,
+        cluster_of: vec![-1; n_ids],
+    };
     for line in BufReader::new(std::fs::File::open(&falcon_path).unwrap()).lines() {
         let line = line.unwrap();
         if line.starts_with('#') || line.starts_with("identifier") {
@@ -372,7 +448,11 @@ fn main() {
                 }
             }
         }
-        runs.push(Run { name: format!("RedshiftMS eps {epsilon} overlap {overlap}"), threshold: 1.0 - epsilon, cluster_of });
+        runs.push(Run {
+            name: format!("RedshiftMS eps {epsilon} overlap {overlap}"),
+            threshold: 1.0 - epsilon,
+            cluster_of,
+        });
     }
 
     let tolerance_at = |mz: f64| precursor_tolerance.tolerance_at(mz);
@@ -385,7 +465,14 @@ fn main() {
         }
         sizes
     };
-    audit(&falcon, &runs[0], &lab, &peptides, &sizes(&falcon), &tolerance_at);
+    audit(
+        &falcon,
+        &runs[0],
+        &lab,
+        &peptides,
+        &sizes(&falcon),
+        &tolerance_at,
+    );
     for run in &runs {
         audit(run, &falcon, &lab, &peptides, &sizes(run), &tolerance_at);
     }

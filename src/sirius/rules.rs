@@ -287,23 +287,57 @@ impl ChemicalRules {
             // Known permissible inorganic species:
             // H2, H2O, NH3, N2, H2S, SO2, SO3, H3PO4, HPO3, HCl, HBr, HF, HI
             // Simple radicals: OH, NO, NO2, H, SH, Cl, Br, F, I, NH2
-            if h == 2 && total_atoms == 2 { return true; } // H2
-            if h == 2 && o == 1 && total_atoms == 3 { return true; } // H2O
-            if h == 3 && n == 1 && total_atoms == 4 { return true; } // NH3
-            if n == 2 && total_atoms == 2 { return true; } // N2
-            if h == 2 && s == 1 && total_atoms == 3 { return true; } // H2S
-            if s == 1 && o == 2 && total_atoms == 3 { return true; } // SO2
-            if s == 1 && o == 3 && total_atoms == 4 { return true; } // SO3
-            if p == 1 && o == 4 && h == 3 && total_atoms == 8 { return true; } // H3PO4
-            if p == 1 && o == 3 && h == 1 && total_atoms == 5 { return true; } // HPO3
-            if h == 1 && halogens == 1 && total_atoms == 2 { return true; } // Hydrogen halides
-            if n == 1 && o == 1 && total_atoms == 2 { return true; } // NO
-            if n == 1 && o == 2 && total_atoms == 3 { return true; } // NO2
-            if o == 1 && h == 1 && total_atoms == 2 { return true; } // OH
-            if o == 2 && total_atoms == 2 { return true; } // O2
-            if s == 1 && h == 1 && total_atoms == 2 { return true; } // SH
-            if n == 1 && h == 2 && total_atoms == 3 { return true; } // NH2
-            if total_atoms == 1 && (h == 1 || halogens == 1) { return true; } // H or Halogen radical
+            if h == 2 && total_atoms == 2 {
+                return true;
+            } // H2
+            if h == 2 && o == 1 && total_atoms == 3 {
+                return true;
+            } // H2O
+            if h == 3 && n == 1 && total_atoms == 4 {
+                return true;
+            } // NH3
+            if n == 2 && total_atoms == 2 {
+                return true;
+            } // N2
+            if h == 2 && s == 1 && total_atoms == 3 {
+                return true;
+            } // H2S
+            if s == 1 && o == 2 && total_atoms == 3 {
+                return true;
+            } // SO2
+            if s == 1 && o == 3 && total_atoms == 4 {
+                return true;
+            } // SO3
+            if p == 1 && o == 4 && h == 3 && total_atoms == 8 {
+                return true;
+            } // H3PO4
+            if p == 1 && o == 3 && h == 1 && total_atoms == 5 {
+                return true;
+            } // HPO3
+            if h == 1 && halogens == 1 && total_atoms == 2 {
+                return true;
+            } // Hydrogen halides
+            if n == 1 && o == 1 && total_atoms == 2 {
+                return true;
+            } // NO
+            if n == 1 && o == 2 && total_atoms == 3 {
+                return true;
+            } // NO2
+            if o == 1 && h == 1 && total_atoms == 2 {
+                return true;
+            } // OH
+            if o == 2 && total_atoms == 2 {
+                return true;
+            } // O2
+            if s == 1 && h == 1 && total_atoms == 2 {
+                return true;
+            } // SH
+            if n == 1 && h == 2 && total_atoms == 3 {
+                return true;
+            } // NH2
+            if total_atoms == 1 && (h == 1 || halogens == 1) {
+                return true;
+            } // H or Halogen radical
 
             // General Senior's check for larger inorganic polyatomic losses
             if total_atoms > 8 {
@@ -311,7 +345,11 @@ impl ChemicalRules {
             }
 
             // Forbid pure heteroatom clusters (pure N>2, pure O>2, pure P, pure S)
-            if (n > 2 && h == 0 && o == 0) || (o > 2 && h == 0 && n == 0) || (s > 0 && h == 0 && o == 0) || (p > 0 && h == 0 && o == 0) {
+            if (n > 2 && h == 0 && o == 0)
+                || (o > 2 && h == 0 && n == 0)
+                || (s > 0 && h == 0 && o == 0)
+                || (p > 0 && h == 0 && o == 0)
+            {
                 return false;
             }
 
@@ -321,11 +359,21 @@ impl ChemicalRules {
         // 2. Carbon-containing neutral losses (C > 0)
         // If H == 0: must be an oxygenated/halogenated carbon species (CO, CO2, C3O2, CS2, CCl4, etc.)
         if h == 0 {
-            if c == 1 && o == 1 && total_atoms == 2 { return true; } // CO
-            if c == 1 && o == 2 && total_atoms == 3 { return true; } // CO2
-            if c == 3 && o == 2 && total_atoms == 5 { return true; } // C3O2
-            if c == 1 && s == 2 && total_atoms == 3 { return true; } // CS2
-            if c == 1 && halogens == 4 && total_atoms == 5 { return true; } // CX4
+            if c == 1 && o == 1 && total_atoms == 2 {
+                return true;
+            } // CO
+            if c == 1 && o == 2 && total_atoms == 3 {
+                return true;
+            } // CO2
+            if c == 3 && o == 2 && total_atoms == 5 {
+                return true;
+            } // C3O2
+            if c == 1 && s == 2 && total_atoms == 3 {
+                return true;
+            } // CS2
+            if c == 1 && halogens == 4 && total_atoms == 5 {
+                return true;
+            } // CX4
             // Pure carbon clusters (C1, C2, C3, C5...) without heteroatoms are strictly forbidden in CID
             return false;
         }
@@ -365,24 +413,42 @@ mod tests {
     /// which SIRIUS uses in trees it actually builds.
     #[test]
     fn repaired_loss_gate_admits_the_losses_the_whitelist_wrongly_refused() {
-        let legacy = ChemicalRules { loss_gate: LossGate::Legacy, ..ChemicalRules::loose() };
-        let repaired = ChemicalRules { loss_gate: LossGate::Repaired, ..ChemicalRules::loose() };
+        let legacy = ChemicalRules {
+            loss_gate: LossGate::Legacy,
+            ..ChemicalRules::loose()
+        };
+        let repaired = ChemicalRules {
+            loss_gate: LossGate::Repaired,
+            ..ChemicalRules::loose()
+        };
 
         for (f, why) in [
-            ("CH5N", "methylamine, refused by an H/C <= 4 hydrocarbon ceiling"),
+            (
+                "CH5N",
+                "methylamine, refused by an H/C <= 4 hydrocarbon ceiling",
+            ),
             ("C2O2", "two carbonyls, refused by the H == 0 whitelist"),
             ("S", "refused by the pure-heteroatom ban"),
             ("CH2O3", "carbonic acid"),
             ("CS", "refused by the H == 0 whitelist"),
         ] {
             let loss = Formula::from_str(f).unwrap();
-            assert!(!legacy.is_valid_neutral_loss(&loss), "{f} should show the legacy defect ({why})");
-            assert!(repaired.is_valid_neutral_loss(&loss), "{f} must be admitted: {why}");
+            assert!(
+                !legacy.is_valid_neutral_loss(&loss),
+                "{f} should show the legacy defect ({why})"
+            );
+            assert!(
+                repaired.is_valid_neutral_loss(&loss),
+                "{f} must be admitted: {why}"
+            );
         }
 
         // Still a gate, not an absence of one: an RDBE far below -0.5 stays out.
         let absurd = Formula::from_str("CH10").unwrap();
-        assert!(!repaired.is_valid_neutral_loss(&absurd), "CH10 has RDBE -3, it must stay out");
+        assert!(
+            !repaired.is_valid_neutral_loss(&absurd),
+            "CH10 has RDBE -3, it must stay out"
+        );
         assert!(!repaired.is_valid_neutral_loss(&Formula::from_str("").unwrap_or_default()));
     }
 
@@ -390,9 +456,15 @@ mod tests {
     /// loss, with plausibility left to `sirius_scoring::edge_score`.
     #[test]
     fn none_loss_gate_admits_anything_with_atoms() {
-        let none = ChemicalRules { loss_gate: LossGate::None, ..ChemicalRules::loose() };
+        let none = ChemicalRules {
+            loss_gate: LossGate::None,
+            ..ChemicalRules::loose()
+        };
         for f in ["CH5N", "C2O2", "S", "CH10", "N9"] {
-            assert!(none.is_valid_neutral_loss(&Formula::from_str(f).unwrap()), "{f}");
+            assert!(
+                none.is_valid_neutral_loss(&Formula::from_str(f).unwrap()),
+                "{f}"
+            );
         }
         assert!(!none.is_valid_neutral_loss(&Formula::default()));
     }
@@ -418,9 +490,7 @@ mod tests {
         let odd: Vec<&str> = ALL_ELEMENTS
             .iter()
             .enumerate()
-            .filter(|(i, _)| {
-                (ELEMENT_VALENCES[*i] + ELEMENT_MASSES[*i].round() as usize) % 2 == 1
-            })
+            .filter(|(i, _)| (ELEMENT_VALENCES[*i] + ELEMENT_MASSES[*i].round() as usize) % 2 == 1)
             .map(|(_, el)| el.symbol())
             .collect();
 
@@ -432,7 +502,16 @@ mod tests {
         );
 
         // The two tests agree on everything the generators can produce.
-        for text in ["N", "C6H6", "C9H8O4", "C21H25NO4", "C6H7", "C13H14N3O5", "CH3", "H2O"] {
+        for text in [
+            "N",
+            "C6H6",
+            "C9H8O4",
+            "C21H25NO4",
+            "C6H7",
+            "C13H14N3O5",
+            "CH3",
+            "H2O",
+        ] {
             let f = Formula::from_str(text).unwrap();
             let nitrogen_rule_holds = f.nominal_mass() % 2 == f.n() as u32 % 2;
             assert_eq!(

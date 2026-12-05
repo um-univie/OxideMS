@@ -14,7 +14,9 @@
 
 use oxidems_lib::clustering::cluster::experiment::SpectralExperiment;
 use oxidems_lib::clustering::similarities::branching_cosine_sim;
-use oxidems_lib::workflow::{BinaryIntensity, MassTolerance, RankTransformIntensity, SquareRootTransformIntensity};
+use oxidems_lib::workflow::{
+    BinaryIntensity, MassTolerance, RankTransformIntensity, SquareRootTransformIntensity,
+};
 use rand::rngs::StdRng;
 use rand::{RngExt, SeedableRng};
 use std::path::{Path, PathBuf};
@@ -41,7 +43,10 @@ fn main() {
     let mut args = std::env::args().skip(1);
     let dataset_dir = args.next().expect("dataset dir");
     let preset = args.next().unwrap_or_else(|| "proteomics".into());
-    let n_pairs: usize = args.next().and_then(|a| a.parse().ok()).unwrap_or(2_000_000);
+    let n_pairs: usize = args
+        .next()
+        .and_then(|a| a.parse().ok())
+        .unwrap_or(2_000_000);
     let frag_tol: f64 = args.next().and_then(|a| a.parse().ok()).unwrap_or(0.05);
 
     let mut experiment = match preset.as_str() {
@@ -52,9 +57,13 @@ fn main() {
     // The null must be measured under the same similarity the clusterer will
     // use, so the transform has to be applied here too.
     match std::env::var("OXIDEMS_TRANSFORM").as_deref() {
-        Ok("rank") => experiment.workflow.add_operation(RankTransformIntensity::new()),
+        Ok("rank") => experiment
+            .workflow
+            .add_operation(RankTransformIntensity::new()),
         Ok("binary") => experiment.workflow.add_operation(BinaryIntensity::new()),
-        Ok("sqrt") => experiment.workflow.add_operation(SquareRootTransformIntensity::new()),
+        Ok("sqrt") => experiment
+            .workflow
+            .add_operation(SquareRootTransformIntensity::new()),
         _ => {}
     }
     let mut dirs = Vec::new();
@@ -125,7 +134,9 @@ fn main() {
         sims.sort_by(|a, b| b.partial_cmp(a).unwrap());
         println!("\n{label} null, {} pairs", sims.len());
         println!("{:>8} {:>12}", "tau", "p0(>=tau)");
-        for tau in [0.5f32, 0.6, 0.7, 0.8, 0.85, 0.9, 0.925, 0.95, 0.97, 0.98, 0.99] {
+        for tau in [
+            0.5f32, 0.6, 0.7, 0.8, 0.85, 0.9, 0.925, 0.95, 0.97, 0.98, 0.99,
+        ] {
             let k = sims.partition_point(|&s| s >= tau);
             println!("{tau:8.3} {:12.3e}", k as f64 / sims.len() as f64);
         }

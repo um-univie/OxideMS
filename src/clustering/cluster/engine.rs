@@ -249,18 +249,33 @@ pub(crate) struct SharedPeaks<'a> {
 
 impl<'a> SharedPeaks<'a> {
     /// `None` when the check is off (`min == 0`).
-    pub(crate) fn new(spectra: &'a [MSNSpectrum], tolerance: MassTolerance, min: usize) -> Option<Self> {
-        (min > 0).then_some(Self { spectra, tolerance, min })
+    pub(crate) fn new(
+        spectra: &'a [MSNSpectrum],
+        tolerance: MassTolerance,
+        min: usize,
+    ) -> Option<Self> {
+        (min > 0).then_some(Self {
+            spectra,
+            tolerance,
+            min,
+        })
     }
 
     pub(crate) fn ok(&self, i: usize, j: usize) -> bool {
-        matched_peaks(&self.spectra[i].spectrum.peaks, &self.spectra[j].spectrum.peaks, self.tolerance)
-            >= self.min
+        matched_peaks(
+            &self.spectra[i].spectrum.peaks,
+            &self.spectra[j].spectrum.peaks,
+            self.tolerance,
+        ) >= self.min
     }
 }
 
 /// Peaks of two m/z-sorted lists matched one-to-one within `tolerance`.
-pub(crate) fn matched_peaks(a: &[crate::Peak], b: &[crate::Peak], tolerance: MassTolerance) -> usize {
+pub(crate) fn matched_peaks(
+    a: &[crate::Peak],
+    b: &[crate::Peak],
+    tolerance: MassTolerance,
+) -> usize {
     let (mut i, mut j, mut matched) = (0, 0, 0);
     while i < a.len() && j < b.len() {
         let (x, y) = (a[i].mz, b[j].mz);
@@ -282,7 +297,9 @@ pub(crate) fn matched_peaks(a: &[crate::Peak], b: &[crate::Peak], tolerance: Mas
 fn prune_bits(bits: &mut [usize], n: usize, words_per_vertex: usize, shared: &SharedPeaks) {
     for i in 0..n {
         let mut j = i + 1;
-        while let Some(next) = bits[i * words_per_vertex..(i + 1) * words_per_vertex].next_set_bit(j) {
+        while let Some(next) =
+            bits[i * words_per_vertex..(i + 1) * words_per_vertex].next_set_bit(j)
+        {
             if next >= n {
                 break;
             }
@@ -297,7 +314,12 @@ fn prune_bits(bits: &mut [usize], n: usize, words_per_vertex: usize, shared: &Sh
 
 /// Zeroes the entries of pairs at or above `min_similarity` that fail
 /// `shared`, in a row-major `n * n` matrix with the upper triangle populated.
-fn prune_upper_triangular(similarity: &mut [f32], n: usize, min_similarity: f32, shared: &SharedPeaks) {
+fn prune_upper_triangular(
+    similarity: &mut [f32],
+    n: usize,
+    min_similarity: f32,
+    shared: &SharedPeaks,
+) {
     for i in 0..n {
         for j in (i + 1)..n {
             if similarity[i * n + j] >= min_similarity && !shared.ok(i, j) {
@@ -455,7 +477,10 @@ fn finish_clusters(
 ) -> (Vec<Assignment>, usize) {
     let Some(post) = post else {
         return (
-            assignments.into_iter().map(|(c, id)| (c, id, f32::NAN)).collect(),
+            assignments
+                .into_iter()
+                .map(|(c, id)| (c, id, f32::NAN))
+                .collect(),
             n_clusters,
         );
     };
@@ -811,7 +836,10 @@ pub(crate) struct OverlapRule {
 #[cfg(test)]
 impl From<f32> for OverlapRule {
     fn from(min_overlap: f32) -> Self {
-        Self { min_overlap, measure: OverlapMeasure::Jaccard }
+        Self {
+            min_overlap,
+            measure: OverlapMeasure::Jaccard,
+        }
     }
 }
 
@@ -1046,7 +1074,13 @@ fn collect_and_refine(
             let k = members.len();
             let mut uf = UnionFind::new(k);
             if overlap_rule.min_overlap > 0.0 {
-                union_overlapping_neighbors(&mut uf, members, links, &mut position_in_interval, overlap_rule);
+                union_overlapping_neighbors(
+                    &mut uf,
+                    members,
+                    links,
+                    &mut position_in_interval,
+                    overlap_rule,
+                );
             } else {
                 match links {
                     BatchLinks::Adjacency(adj) => {
@@ -1125,13 +1159,10 @@ fn collect_and_refine(
                     continue;
                 }
                 has_neighbor = true;
-                if other
-                    .iter()
-                    .any(|&m| {
-                        let d = (spectra[m].precursor_mz - orphan_mz).abs();
-                        d <= mz_tolerance.tolerance_at(spectra[m].precursor_mz.max(orphan_mz))
-                    })
-                {
+                if other.iter().any(|&m| {
+                    let d = (spectra[m].precursor_mz - orphan_mz).abs();
+                    d <= mz_tolerance.tolerance_at(spectra[m].precursor_mz.max(orphan_mz))
+                }) {
                     any_neighbor_in_tolerance = true;
                 }
                 let lo = other
@@ -1348,7 +1379,9 @@ impl SpectrumMetadata {
             precursor_mz: msn.precursor_mz,
             retention_time_in_seconds: msn.retention_time_in_seconds,
             file_index,
-            scan_number: record.get_metadata("SCANS").and_then(|v| v.parse::<usize>().ok()),
+            scan_number: record
+                .get_metadata("SCANS")
+                .and_then(|v| v.parse::<usize>().ok()),
             index,
             title: record.get_metadata("TITLE").unwrap_or("").into(),
             charge: record.get_charge(),
@@ -1516,7 +1549,10 @@ impl ClusterEngine {
     }
 
     fn overlap_rule(&self) -> OverlapRule {
-        OverlapRule { min_overlap: self.min_neighbor_overlap, measure: self.overlap_measure }
+        OverlapRule {
+            min_overlap: self.min_neighbor_overlap,
+            measure: self.overlap_measure,
+        }
     }
 
     /// A new engine with the same settings and empty buffers, for clustering
@@ -1900,7 +1936,10 @@ impl ClusterEngine {
                         let shared =
                             SharedPeaks::new(spectra, hasher.tolerance, self.min_shared_peaks);
 
-                        if n_spectra == 2 && min_neighbors == 2 && self.cluster_post(spectra).is_none() {
+                        if n_spectra == 2
+                            && min_neighbors == 2
+                            && self.cluster_post(spectra).is_none()
+                        {
                             let mut s0 = spectra[0].spectrum.to_soa(hasher.tolerance);
                             s0.l2_normalize();
                             let mut s1 = spectra[1].spectrum.to_soa(hasher.tolerance);
@@ -1911,7 +1950,8 @@ impl ClusterEngine {
                                 &s1.mz_bins,
                                 &s1.intensities,
                             );
-                            return if sim >= threshold && shared.as_ref().is_none_or(|s| s.ok(0, 1)) {
+                            return if sim >= threshold && shared.as_ref().is_none_or(|s| s.ok(0, 1))
+                            {
                                 (
                                     vec![
                                         (0_usize, spectra[0].id, f32::NAN),
@@ -2016,7 +2056,13 @@ impl ClusterEngine {
                             LinkScores::Unavailable
                         };
                         finish_clusters(
-                            collect_and_refine(labels, spectra, precursor_mz_tolerance, &links, self.overlap_rule()),
+                            collect_and_refine(
+                                labels,
+                                spectra,
+                                precursor_mz_tolerance,
+                                &links,
+                                self.overlap_rule(),
+                            ),
                             spectra,
                             self.cluster_post(spectra),
                             (&links, &scores),
@@ -2133,7 +2179,12 @@ impl ClusterEngine {
                                 );
                             }
                             if let Some(shared) = &shared {
-                                prune_upper_triangular(similarity_matrix_buffer, n_spectra, threshold, shared);
+                                prune_upper_triangular(
+                                    similarity_matrix_buffer,
+                                    n_spectra,
+                                    threshold,
+                                    shared,
+                                );
                             }
                             dbscan_upper_triangular(
                                 similarity_matrix_buffer,
@@ -2151,7 +2202,12 @@ impl ClusterEngine {
                                 hash_size,
                             );
                             if let Some(shared) = &shared {
-                                prune_upper_triangular(similarity_matrix_buffer, n_spectra, threshold, shared);
+                                prune_upper_triangular(
+                                    similarity_matrix_buffer,
+                                    n_spectra,
+                                    threshold,
+                                    shared,
+                                );
                             }
                             dbscan_upper_triangular(
                                 similarity_matrix_buffer,
@@ -2166,9 +2222,18 @@ impl ClusterEngine {
                             n: n_spectra,
                             min_similarity: threshold,
                         };
-                        let scores = LinkScores::Matrix { similarity: similarity_matrix_buffer, n: n_spectra };
+                        let scores = LinkScores::Matrix {
+                            similarity: similarity_matrix_buffer,
+                            n: n_spectra,
+                        };
                         finish_clusters(
-                            collect_and_refine(labels, spectra, precursor_mz_tolerance, &links, self.overlap_rule()),
+                            collect_and_refine(
+                                labels,
+                                spectra,
+                                precursor_mz_tolerance,
+                                &links,
+                                self.overlap_rule(),
+                            ),
                             spectra,
                             self.cluster_post(spectra),
                             (&links, &scores),
@@ -2280,7 +2345,13 @@ impl ClusterEngine {
                     },
                 };
                 let result = finish_clusters(
-                    collect_and_refine(labels, spectra, precursor_mz_tolerance, &links, self.overlap_rule()),
+                    collect_and_refine(
+                        labels,
+                        spectra,
+                        precursor_mz_tolerance,
+                        &links,
+                        self.overlap_rule(),
+                    ),
                     spectra,
                     self.cluster_post(spectra),
                     (&links, &scores),
@@ -2312,7 +2383,13 @@ impl ClusterEngine {
             other => other,
         };
         finish_clusters(
-            collect_and_refine(dbscan_labels, spectra, precursor_mz_tolerance, &links, self.overlap_rule()),
+            collect_and_refine(
+                dbscan_labels,
+                spectra,
+                precursor_mz_tolerance,
+                &links,
+                self.overlap_rule(),
+            ),
             spectra,
             self.cluster_post(spectra),
             (&links, &scores),
@@ -2366,7 +2443,9 @@ impl ClusterEngine {
             self.ivf_training,
         );
         let mut edges = edges;
-        if let Some(shared) = SharedPeaks::new(spectra, self.hasher.tolerance, self.min_shared_peaks) {
+        if let Some(shared) =
+            SharedPeaks::new(spectra, self.hasher.tolerance, self.min_shared_peaks)
+        {
             edges.retain(|e| shared.ok(e.source_id, e.target_id));
         }
         let links = BatchLinks::from_edges(n_spectra, &edges);
@@ -2473,7 +2552,9 @@ impl ClusterEngine {
             .flatten()
             .collect();
         let mut edges = edges;
-        if let Some(shared) = SharedPeaks::new(spectra, self.hasher.tolerance, self.min_shared_peaks) {
+        if let Some(shared) =
+            SharedPeaks::new(spectra, self.hasher.tolerance, self.min_shared_peaks)
+        {
             edges.retain(|e| shared.ok(e.source_id, e.target_id));
         }
 
@@ -2510,7 +2591,11 @@ impl ClusterEngine {
             offsets.push(data.len());
         }
 
-        FlatClusters { data, offsets, rep_cosine }
+        FlatClusters {
+            data,
+            offsets,
+            rep_cosine,
+        }
     }
 
     /// Internal method to compute DBSCAN labels using a dense similarity matrix.
@@ -2538,12 +2623,7 @@ impl ClusterEngine {
                         prune_packed(&mut packed, n_spectra, min_sim, shared);
                     }
                     return (
-                        dbscan_upper_triangular_packed(
-                            &packed,
-                            n_spectra,
-                            min_sim,
-                            MIN_NEIGHBORS,
-                        ),
+                        dbscan_upper_triangular_packed(&packed, n_spectra, min_sim, MIN_NEIGHBORS),
                         false,
                     );
                 }
@@ -2570,7 +2650,12 @@ impl ClusterEngine {
                 );
             }
             if let Some(shared) = shared {
-                prune_upper_triangular(&mut self.similarity_matrix_buffer, n_spectra, min_sim, shared);
+                prune_upper_triangular(
+                    &mut self.similarity_matrix_buffer,
+                    n_spectra,
+                    min_sim,
+                    shared,
+                );
             }
             return (
                 dbscan_upper_triangular(
@@ -2591,7 +2676,12 @@ impl ClusterEngine {
                 hash_size,
             );
             if let Some(shared) = shared {
-                prune_upper_triangular(&mut self.similarity_matrix_buffer, n_spectra, min_sim, shared);
+                prune_upper_triangular(
+                    &mut self.similarity_matrix_buffer,
+                    n_spectra,
+                    min_sim,
+                    shared,
+                );
             }
 
             (
@@ -2663,9 +2753,21 @@ mod connectivity_tests {
         let links = BatchLinks::from_edges(
             4,
             &[
-                Edge { source_id: 0, target_id: 1, score: 1.0 },
-                Edge { source_id: 1, target_id: 2, score: 1.0 },
-                Edge { source_id: 2, target_id: 3, score: 1.0 },
+                Edge {
+                    source_id: 0,
+                    target_id: 1,
+                    score: 1.0,
+                },
+                Edge {
+                    source_id: 1,
+                    target_id: 2,
+                    score: 1.0,
+                },
+                Edge {
+                    source_id: 2,
+                    target_id: 3,
+                    score: 1.0,
+                },
             ],
         );
         let _ = take_connectivity_stats();
@@ -2689,15 +2791,30 @@ mod connectivity_tests {
         for group in [0usize, 4] {
             for i in group..group + 4 {
                 for j in (i + 1)..group + 4 {
-                    edges.push(Edge { source_id: i, target_id: j, score: 1.0 });
+                    edges.push(Edge {
+                        source_id: i,
+                        target_id: j,
+                        score: 1.0,
+                    });
                 }
             }
         }
-        edges.push(Edge { source_id: 3, target_id: 4, score: 1.0 });
+        edges.push(Edge {
+            source_id: 3,
+            target_id: 4,
+            score: 1.0,
+        });
         let links = BatchLinks::from_edges(8, &edges);
         let clusters = |min_overlap: f32| {
             let labels = vec![ClusterLabel::Cluster(0); 8];
-            collect_and_refine(labels, &spectra, MassTolerance::Da(0.01), &links, min_overlap).1
+            collect_and_refine(
+                labels,
+                &spectra,
+                MassTolerance::Da(0.01),
+                &links,
+                min_overlap,
+            )
+            .1
         };
         assert_eq!(clusters(0.0), 1);
         assert_eq!(clusters(0.3), 2);
@@ -2723,13 +2840,28 @@ mod connectivity_tests {
             };
             let (a, b) = (list(len_a), list(len_b));
             let shared = a.iter().filter(|v| b.binary_search(v).is_ok()).count();
-            for needed in [0, 1, shared.saturating_sub(1), shared, shared + 1, b.len(), b.len() + 1] {
-                assert_eq!(shares_at_least(&a, &b, needed), shared >= needed, "{a:?} {b:?} {needed}");
+            for needed in [
+                0,
+                1,
+                shared.saturating_sub(1),
+                shared,
+                shared + 1,
+                b.len(),
+                b.len() + 1,
+            ] {
+                assert_eq!(
+                    shares_at_least(&a, &b, needed),
+                    shared >= needed,
+                    "{a:?} {b:?} {needed}"
+                );
                 assert_eq!(shares_at_least(&b, &a, needed), shared >= needed);
             }
             for measure in [OverlapMeasure::Jaccard, OverlapMeasure::Smaller] {
                 for min_overlap in [0.1, 0.5, 0.6, 1.0] {
-                    let rule = OverlapRule { min_overlap, measure };
+                    let rule = OverlapRule {
+                        min_overlap,
+                        measure,
+                    };
                     let needed = rule.shared_needed(a.len(), b.len());
                     assert_eq!(shared >= needed, rule.holds(shared, a.len(), b.len()));
                 }
@@ -2747,19 +2879,35 @@ mod connectivity_tests {
         for group in [0usize, 4] {
             for i in group..group + 4 {
                 for j in (i + 1)..group + 4 {
-                    edges.push(Edge { source_id: i, target_id: j, score: 1.0 });
+                    edges.push(Edge {
+                        source_id: i,
+                        target_id: j,
+                        score: 1.0,
+                    });
                 }
             }
         }
         for target in [0usize, 1, 4, 5] {
-            edges.push(Edge { source_id: 8, target_id: target, score: 1.0 });
+            edges.push(Edge {
+                source_id: 8,
+                target_id: target,
+                score: 1.0,
+            });
         }
-        edges.push(Edge { source_id: 9, target_id: 0, score: 1.0 });
+        edges.push(Edge {
+            source_id: 9,
+            target_id: 0,
+            score: 1.0,
+        });
         let links = BatchLinks::from_edges(10, &edges);
         let cluster_of = |measure: OverlapMeasure| {
             let labels = vec![ClusterLabel::Cluster(0); 10];
-            let rule = OverlapRule { min_overlap: 0.7, measure };
-            let (assignments, _) = collect_and_refine(labels, &spectra, MassTolerance::Da(0.01), &links, rule);
+            let rule = OverlapRule {
+                min_overlap: 0.7,
+                measure,
+            };
+            let (assignments, _) =
+                collect_and_refine(labels, &spectra, MassTolerance::Da(0.01), &links, rule);
             // Spectra left alone are not assigned; give each its own value.
             let mut cluster_of: Vec<usize> = (100..110).collect();
             for (cluster, id) in assignments {
@@ -2768,11 +2916,20 @@ mod connectivity_tests {
             cluster_of
         };
         let smaller = cluster_of(OverlapMeasure::Smaller);
-        assert_eq!(smaller[9], smaller[0], "the rim spectrum stays with its group");
+        assert_eq!(
+            smaller[9], smaller[0],
+            "the rim spectrum stays with its group"
+        );
         assert_ne!(smaller[0], smaller[4], "the two groups stay apart");
-        assert!(smaller[8] != smaller[0] && smaller[8] != smaller[4], "the spectrum between them joins neither");
+        assert!(
+            smaller[8] != smaller[0] && smaller[8] != smaller[4],
+            "the spectrum between them joins neither"
+        );
         let jaccard = cluster_of(OverlapMeasure::Jaccard);
-        assert_ne!(jaccard[9], jaccard[0], "the Jaccard index drops the rim spectrum");
+        assert_ne!(
+            jaccard[9], jaccard[0],
+            "the Jaccard index drops the rim spectrum"
+        );
     }
 
     /// The failure the re-check exists for: spectra 0 and 2 are close in
@@ -2791,8 +2948,16 @@ mod connectivity_tests {
         let links = BatchLinks::from_edges(
             3,
             &[
-                Edge { source_id: 0, target_id: 1, score: 1.0 },
-                Edge { source_id: 1, target_id: 2, score: 1.0 },
+                Edge {
+                    source_id: 0,
+                    target_id: 1,
+                    score: 1.0,
+                },
+                Edge {
+                    source_id: 1,
+                    target_id: 2,
+                    score: 1.0,
+                },
             ],
         );
         let labels = vec![ClusterLabel::Cluster(0); 3];
@@ -2908,7 +3073,11 @@ mod connectivity_tests {
             assert!(
                 is_mass_sorted(&batch.batch),
                 "batch left in RT order: {:?}",
-                batch.batch.iter().map(|s| s.precursor_mz).collect::<Vec<_>>()
+                batch
+                    .batch
+                    .iter()
+                    .map(|s| s.precursor_mz)
+                    .collect::<Vec<_>>()
             );
         }
     }
@@ -2943,11 +3112,8 @@ mod connectivity_tests {
 
         let mut similarity = Vec::new();
         compute_similarity_matrix(&mut similarity, &spectral_buffer, hash_size);
-        let window_ends = mass_window_ends(
-            &spectra,
-            |s: &MSNSpectrum| s.get_neutral_mass(),
-            tolerance,
-        );
+        let window_ends =
+            mass_window_ends(&spectra, |s: &MSNSpectrum| s.get_neutral_mass(), tolerance);
         let mut bits_b = Vec::new();
         let (filtered, _) = dense_labels_mass_filtered(
             &similarity,
@@ -2958,10 +3124,18 @@ mod connectivity_tests {
             None,
         );
 
-        assert_eq!(bits_a, bits_b, "the two strategies built different adjacency");
-        assert_eq!(windowed, filtered, "the two strategies produced different labels");
+        assert_eq!(
+            bits_a, bits_b,
+            "the two strategies built different adjacency"
+        );
+        assert_eq!(
+            windowed, filtered,
+            "the two strategies produced different labels"
+        );
         assert!(
-            windowed.iter().any(|l| matches!(l, ClusterLabel::Cluster(_))),
+            windowed
+                .iter()
+                .any(|l| matches!(l, ClusterLabel::Cluster(_))),
             "sanity check: something should cluster"
         );
     }
@@ -3017,8 +3191,8 @@ mod connectivity_tests {
 #[cfg(test)]
 mod shared_peak_tests {
     use super::*;
-    use crate::spectrum::MassSpectrum;
     use crate::Peak;
+    use crate::spectrum::MassSpectrum;
 
     fn spectrum(id: u64, peaks: &[(f64, f32)]) -> MSNSpectrum {
         MSNSpectrum {
@@ -3060,7 +3234,10 @@ mod shared_peak_tests {
     fn matched_peaks_counts_one_to_one_within_tolerance() {
         let p = |v: &[f64]| v.iter().map(|&mz| Peak::new(mz, 1.0)).collect::<Vec<_>>();
         let tol = MassTolerance::Da(0.05);
-        assert_eq!(matched_peaks(&p(&[100.0, 200.0, 300.0]), &p(&[100.02, 200.2, 300.0]), tol), 2);
+        assert_eq!(
+            matched_peaks(&p(&[100.0, 200.0, 300.0]), &p(&[100.02, 200.2, 300.0]), tol),
+            2
+        );
         assert_eq!(matched_peaks(&p(&[100.0, 100.03]), &p(&[100.01]), tol), 1);
         assert_eq!(matched_peaks(&p(&[]), &p(&[100.0]), tol), 0);
     }
@@ -3091,7 +3268,11 @@ mod shared_peak_tests {
                 engine.epsilon = 0.1;
                 engine.min_shared_peaks = min_shared;
                 configure(&mut engine);
-                assert_eq!(clustered_ids(engine), expected, "{name}, min_shared_peaks = {min_shared}");
+                assert_eq!(
+                    clustered_ids(engine),
+                    expected,
+                    "{name}, min_shared_peaks = {min_shared}"
+                );
             }
         }
     }
@@ -3100,8 +3281,8 @@ mod shared_peak_tests {
 #[cfg(test)]
 mod representative_tests {
     use super::*;
-    use crate::spectrum::MassSpectrum;
     use crate::Peak;
+    use crate::spectrum::MassSpectrum;
 
     fn spectrum(id: u64, mzs: &[f64]) -> MSNSpectrum {
         MSNSpectrum {
@@ -3135,15 +3316,20 @@ mod representative_tests {
         }
     }
 
-    const NO_GRAPH: (&BatchLinks, &LinkScores) = (&BatchLinks::Unavailable, &LinkScores::Unavailable);
+    const NO_GRAPH: (&BatchLinks, &LinkScores) =
+        (&BatchLinks::Unavailable, &LinkScores::Unavailable);
 
     fn clusters_of(post: ClusterPost) -> Vec<Vec<u64>> {
         clusters_with(post, NO_GRAPH)
     }
 
     fn clusters_with(post: ClusterPost, graph: (&BatchLinks, &LinkScores)) -> Vec<Vec<u64>> {
-        let (assignments, n) =
-            finish_clusters((vec![(0, 10), (0, 11), (0, 12)], 1), &spectra(), Some(post), graph);
+        let (assignments, n) = finish_clusters(
+            (vec![(0, 10), (0, 11), (0, 12)], 1),
+            &spectra(),
+            Some(post),
+            graph,
+        );
         let mut groups = vec![Vec::new(); n];
         for (cluster, id, _) in assignments {
             groups[cluster].push(id);
@@ -3173,9 +3359,13 @@ mod representative_tests {
 
     #[test]
     fn without_post_processing_assignments_pass_through() {
-        let (assignments, n) = finish_clusters((vec![(0, 10), (0, 11)], 1), &spectra(), None, NO_GRAPH);
+        let (assignments, n) =
+            finish_clusters((vec![(0, 10), (0, 11)], 1), &spectra(), None, NO_GRAPH);
         assert_eq!(n, 1);
-        assert_eq!(assignments.iter().map(|a| (a.0, a.1)).collect::<Vec<_>>(), vec![(0, 10), (0, 11)]);
+        assert_eq!(
+            assignments.iter().map(|a| (a.0, a.1)).collect::<Vec<_>>(),
+            vec![(0, 10), (0, 11)]
+        );
         assert!(assignments.iter().all(|a| a.2.is_nan()));
     }
 
@@ -3188,11 +3378,20 @@ mod representative_tests {
         assert_eq!(groups[0].len(), 2);
         assert!(groups[0].contains(&12));
         // At 0.7 all three pairs qualify.
-        assert_eq!(clusters_of(post(Some(0.7), None)).iter().map(Vec::len).collect::<Vec<_>>(), vec![3]);
+        assert_eq!(
+            clusters_of(post(Some(0.7), None))
+                .iter()
+                .map(Vec::len)
+                .collect::<Vec<_>>(),
+            vec![3]
+        );
     }
 
     fn graph_post(complete_linkage: Option<f32>) -> ClusterPost {
-        ClusterPost { similarity: LinkageSimilarity::Graph, ..post(complete_linkage, None) }
+        ClusterPost {
+            similarity: LinkageSimilarity::Graph,
+            ..post(complete_linkage, None)
+        }
     }
 
     #[test]
@@ -3200,8 +3399,16 @@ mod representative_tests {
         // Edges A-C and B-C at 0.9, A-B absent: a chain, split as with the
         // exact cosine.
         let edges = [
-            Edge { source_id: 0, target_id: 2, score: 0.9 },
-            Edge { source_id: 1, target_id: 2, score: 0.9 },
+            Edge {
+                source_id: 0,
+                target_id: 2,
+                score: 0.9,
+            },
+            Edge {
+                source_id: 1,
+                target_id: 2,
+                score: 0.9,
+            },
         ];
         let links = BatchLinks::from_edges(3, &edges);
         let scores = LinkScores::from_edges(3, &edges);
@@ -3211,13 +3418,28 @@ mod representative_tests {
         assert!(groups[0].contains(&12));
         // With A-B present every pair qualifies.
         let edges = [
-            Edge { source_id: 0, target_id: 2, score: 0.9 },
-            Edge { source_id: 1, target_id: 2, score: 0.9 },
-            Edge { source_id: 0, target_id: 1, score: 0.85 },
+            Edge {
+                source_id: 0,
+                target_id: 2,
+                score: 0.9,
+            },
+            Edge {
+                source_id: 1,
+                target_id: 2,
+                score: 0.9,
+            },
+            Edge {
+                source_id: 0,
+                target_id: 1,
+                score: 0.85,
+            },
         ];
         let links = BatchLinks::from_edges(3, &edges);
         let scores = LinkScores::from_edges(3, &edges);
-        assert_eq!(clusters_with(graph_post(Some(0.8)), (&links, &scores))[0].len(), 3);
+        assert_eq!(
+            clusters_with(graph_post(Some(0.8)), (&links, &scores))[0].len(),
+            3
+        );
     }
 
     #[test]
@@ -3231,15 +3453,32 @@ mod representative_tests {
         m[n + 2] = 0.9;
         let links = BatchLinks::from_edges(
             3,
-            &[Edge { source_id: 0, target_id: 2, score: 0.9 }, Edge { source_id: 1, target_id: 2, score: 0.9 }],
+            &[
+                Edge {
+                    source_id: 0,
+                    target_id: 2,
+                    score: 0.9,
+                },
+                Edge {
+                    source_id: 1,
+                    target_id: 2,
+                    score: 0.9,
+                },
+            ],
         );
         let scores = LinkScores::Matrix { similarity: &m, n };
-        assert_eq!(clusters_with(graph_post(Some(0.8)), (&links, &scores))[0].len(), 2);
+        assert_eq!(
+            clusters_with(graph_post(Some(0.8)), (&links, &scores))[0].len(),
+            2
+        );
     }
 
     #[test]
     fn graph_falls_back_to_exact_without_scores() {
-        assert_eq!(clusters_with(graph_post(Some(0.8)), NO_GRAPH), clusters_of(post(Some(0.8), None)));
+        assert_eq!(
+            clusters_with(graph_post(Some(0.8)), NO_GRAPH),
+            clusters_of(post(Some(0.8), None))
+        );
     }
 
     /// Naive complete-linkage agglomeration: repeatedly merge the two
@@ -3283,7 +3522,9 @@ mod representative_tests {
         // Deterministic pseudo-random symmetric similarity matrices without ties.
         let mut state: u64 = 0x5eed;
         let mut next = move || {
-            state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            state = state
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
             ((state >> 33) as f32) / ((1u64 << 31) as f32)
         };
         for trial in 0..200 {
@@ -3344,8 +3585,14 @@ mod settings_copy_tests {
         assert_eq!(copy.adaptive_alpha, Some(0.01));
         assert_eq!(copy.null_tail, engine.null_tail);
         assert_eq!(copy.epsilon, 0.2);
-        assert_eq!((copy.batch_size_threshold, copy.approximate_threshold), (7, 9));
-        assert_eq!((copy.hasher.min_mz, copy.hasher.max_mz, copy.hasher.hash_len), (40.0, 2000.0, 512));
+        assert_eq!(
+            (copy.batch_size_threshold, copy.approximate_threshold),
+            (7, 9)
+        );
+        assert_eq!(
+            (copy.hasher.min_mz, copy.hasher.max_mz, copy.hasher.hash_len),
+            (40.0, 2000.0, 512)
+        );
         assert!(matches!(copy.hasher.tolerance, MassTolerance::Ppm(t) if t == 10.0));
         assert_eq!(copy.hasher.lookup_table, engine.hasher.lookup_table);
         assert!(copy.exact);

@@ -4,8 +4,8 @@ use std::fmt;
 /// A node in a fragmentation tree representing an annotated peak (or precursor root).
 #[derive(Debug, Clone, PartialEq)]
 pub struct TreeNode {
-    pub id: usize,                  // Unique node ID in the tree (0 is root)
-    pub peak_index: Option<usize>,  // None for root precursor, Some(i) for fragment peaks
+    pub id: usize,                 // Unique node ID in the tree (0 is root)
+    pub peak_index: Option<usize>, // None for root precursor, Some(i) for fragment peaks
     pub formula: Formula,
     pub mz: f64,
     pub intensity: f32,
@@ -35,9 +35,9 @@ pub struct FragmentationTree {
     pub edges: Vec<TreeEdge>,
     /// Sum of the node and edge weights in the tree.
     pub total_score: f64,
-    pub explained_intensity: f32,   // Fraction of total spectral intensity explained by the tree
-    pub explained_peaks: usize,     // Number of fragment peaks explained
-    pub total_peaks: usize,         // Total number of peaks in input spectrum
+    pub explained_intensity: f32, // Fraction of total spectral intensity explained by the tree
+    pub explained_peaks: usize,   // Number of fragment peaks explained
+    pub total_peaks: usize,       // Total number of peaks in input spectrum
 }
 
 impl FragmentationTree {
@@ -84,15 +84,28 @@ impl FragmentationTree {
             // Find edge connecting parent to this node
             let edge = self.edges.iter().find(|e| e.child_id == node_id);
             let loss_info = if let Some(e) = edge {
-                let common_tag = if e.is_common_loss { " [Common Loss]" } else { "" };
-                format!(" -{} ({:.4} Da){}", e.loss_formula, e.loss_exact_mass, common_tag)
+                let common_tag = if e.is_common_loss {
+                    " [Common Loss]"
+                } else {
+                    ""
+                };
+                format!(
+                    " -{} ({:.4} Da){}",
+                    e.loss_formula, e.loss_exact_mass, common_tag
+                )
             } else {
                 String::new()
             };
 
             out.push_str(&format!(
                 "{}{}{} -> {} (m/z {:.4}, Int: {:.1}%, Score: {:.2})\n",
-                prefix, branch, loss_info, node.formula, node.mz, node.relative_intensity * 100.0, node.node_score
+                prefix,
+                branch,
+                loss_info,
+                node.formula,
+                node.mz,
+                node.relative_intensity * 100.0,
+                node.node_score
             ));
         }
 

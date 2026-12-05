@@ -17,8 +17,7 @@
 
 use oxidems_lib::clustering::cluster::experiment::SpectralExperiment;
 use oxidems_lib::workflow::{
-    BinaryIntensity, LogTransformIntensity, RankTransformIntensity,
-    SquareRootTransformIntensity,
+    BinaryIntensity, LogTransformIntensity, RankTransformIntensity, SquareRootTransformIntensity,
 };
 use std::io::{BufWriter, Write};
 use std::path::{Path, PathBuf};
@@ -70,15 +69,11 @@ fn main() {
         "rank" => experiment
             .workflow
             .add_operation(RankTransformIntensity::new()),
-        "binary" => experiment
-            .workflow
-            .add_operation(BinaryIntensity::new()),
+        "binary" => experiment.workflow.add_operation(BinaryIntensity::new()),
         "rank" => experiment
             .workflow
             .add_operation(RankTransformIntensity::new()),
-        "binary" => experiment
-            .workflow
-            .add_operation(BinaryIntensity::new()),
+        "binary" => experiment.workflow.add_operation(BinaryIntensity::new()),
         other => panic!("unknown transform {other}"),
     }
 

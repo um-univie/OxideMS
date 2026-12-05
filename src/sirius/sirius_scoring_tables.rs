@@ -120,15 +120,7 @@ pub(crate) static COMMON_LOSSES: &[(&str, f64)] = &[
 ];
 
 /// Losses SIRIUS scores at ln(0.01) regardless of size.
-pub(crate) static IMPLAUSIBLE_LOSSES: &[&str] = &[
-    "C",
-    "C2O",
-    "C3H2",
-    "C4O",
-    "C5H2",
-    "C7H2",
-    "N",
-];
+pub(crate) static IMPLAUSIBLE_LOSSES: &[&str] = &["C", "C2O", "C3H2", "C4O", "C5H2", "C7H2", "N"];
 
 /// MinimalScoreRecombinator output: 2-common-loss combination -> stored score.
 pub(crate) static COMMON_LOSS_RECOMBINED: &[(&str, f64)] = &[
@@ -3756,4 +3748,3 @@ pub(crate) static COMMON_ROOT_LOSSES: &[(&str, f64)] = &[
 
 pub(crate) const STRANGE_ROOT_PENALTY: f64 = -1.609437912;
 pub(crate) const INTRINSICALLY_CHARGED_SCORE: f64 = -4.605170186;
-

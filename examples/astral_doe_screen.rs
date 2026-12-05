@@ -16,8 +16,8 @@
 
 use oxidems_lib::clustering::cluster::experiment::SpectralExperiment;
 use oxidems_lib::workflow::{
-    FilterIntensityRelative, KeepTopNPeaks, LogTransformIntensity, MassTolerance,
-    MinMZRangeFilter, MinNumberOfPeaks, SquareRootTransformIntensity,
+    FilterIntensityRelative, KeepTopNPeaks, LogTransformIntensity, MassTolerance, MinMZRangeFilter,
+    MinNumberOfPeaks, SquareRootTransformIntensity,
 };
 
 const MZ_TOL: f64 = 0.01;
@@ -79,8 +79,12 @@ fn run_row(row: &Row) -> (f64, usize, usize, f64, usize) {
     experiment.engine.hasher.tolerance = MassTolerance::Da(row.fragment_tolerance);
     experiment.engine.mz_tolerance = MassTolerance::Ppm(row.precursor_tolerance);
 
-    experiment.workflow.remove_operation::<SquareRootTransformIntensity>();
-    experiment.workflow.remove_operation::<LogTransformIntensity>();
+    experiment
+        .workflow
+        .remove_operation::<SquareRootTransformIntensity>();
+    experiment
+        .workflow
+        .remove_operation::<LogTransformIntensity>();
     if row.transform == Transform::Sqrt {
         experiment
             .workflow
@@ -110,7 +114,13 @@ fn run_row(row: &Row) -> (f64, usize, usize, f64, usize) {
     let n10 = experiment.calculate_n10_value(&clusters);
     let n_clustered: usize = clusters.iter().map(|c| c.len()).sum();
     let completeness = n_clustered as f64 / experiment.total_spectra_ingested as f64;
-    (purity, n10, n_clustered, completeness, experiment.total_spectra_ingested)
+    (
+        purity,
+        n10,
+        n_clustered,
+        completeness,
+        experiment.total_spectra_ingested,
+    )
 }
 
 fn main() {
@@ -127,7 +137,11 @@ fn main() {
             row.epsilon,
             row.fragment_tolerance,
             row.precursor_tolerance,
-            if row.transform == Transform::Sqrt { "sqrt" } else { "none" },
+            if row.transform == Transform::Sqrt {
+                "sqrt"
+            } else {
+                "none"
+            },
             row.top_n_peaks,
             row.min_peaks,
             row.min_mz_range,

@@ -342,7 +342,6 @@ impl SingleOperation for Normalize {
     }
 }
 
-
 struct_with_new!(
     /// Retains only the `n` most intense peaks, then re-sorts the survivors by m/z.
     ///
@@ -890,7 +889,11 @@ impl SingleOperation for AssignPrecursorCharge {
             .map(|mode| mode.eq_ignore_ascii_case("NEGATIVE"))
             .unwrap_or(false);
 
-        spectrum.set_charge(if negative { -(charge as i8) } else { charge as i8 });
+        spectrum.set_charge(if negative {
+            -(charge as i8)
+        } else {
+            charge as i8
+        });
     }
 }
 
@@ -1805,10 +1808,13 @@ impl SingleOperation for BaselineSubtract {
             if end - start < 2 {
                 continue;
             }
-            let mut intensities: Vec<f32> =
-                spectrum.peaks()[start..end].iter().map(|p| p.intensity).collect();
+            let mut intensities: Vec<f32> = spectrum.peaks()[start..end]
+                .iter()
+                .map(|p| p.intensity)
+                .collect();
             intensities.sort_by(|a, b| a.total_cmp(b));
-            let rank = ((self.percentile / 100.0) * (intensities.len() - 1) as f32).round() as usize;
+            let rank =
+                ((self.percentile / 100.0) * (intensities.len() - 1) as f32).round() as usize;
             let baseline = intensities[rank.min(intensities.len() - 1)];
             baselines[start..end].fill(baseline);
         }
@@ -2001,11 +2007,7 @@ mod new_ops_real_data_tests {
         let spectra = load_test1();
         let mut s = spectra[1].clone(); // Tetramethylkaempferol, 7 peaks
         let original_total: f32 = s.peaks().iter().map(|p| p.intensity).sum();
-        let original_base_peak = s
-            .peaks()
-            .iter()
-            .map(|p| p.intensity)
-            .fold(0.0f32, f32::max);
+        let original_base_peak = s.peaks().iter().map(|p| p.intensity).fold(0.0f32, f32::max);
 
         TICNormalize::new().operate_single(&mut s);
 
@@ -2047,7 +2049,12 @@ mod new_ops_real_data_tests {
         let mut s = spectra[0].clone(); // Glaucine, PEPMASS=356.18563, charge 1+
 
         let precursor_mz: f64 = s.get_metadata("PEPMASS").unwrap().parse().unwrap();
-        let base_peak_mz = s.peaks().iter().max_by(|a, b| a.intensity.total_cmp(&b.intensity)).unwrap().mz;
+        let base_peak_mz = s
+            .peaks()
+            .iter()
+            .max_by(|a, b| a.intensity.total_cmp(&b.intensity))
+            .unwrap()
+            .mz;
         let observed_loss = precursor_mz - base_peak_mz;
 
         let peaks_before = s.peaks().len();
@@ -2178,9 +2185,17 @@ mod deisotope_charge_contamination_regression_test {
         // Fixed behavior: the z=1 hypothesis wins the tie (evaluated first), so only the true
         // isotope is absorbed; the unrelated decoy survives untouched.
         assert_eq!(s.peaks().len(), 2);
-        let merged = s.peaks().iter().find(|p| (p.mz - 500.0).abs() < 1e-6).unwrap();
+        let merged = s
+            .peaks()
+            .iter()
+            .find(|p| (p.mz - 500.0).abs() < 1e-6)
+            .unwrap();
         assert!((merged.intensity - 1300.0).abs() < 1e-3);
-        let decoy = s.peaks().iter().find(|p| (p.mz - 500.5017).abs() < 1e-6).unwrap();
+        let decoy = s
+            .peaks()
+            .iter()
+            .find(|p| (p.mz - 500.5017).abs() < 1e-6)
+            .unwrap();
         assert!((decoy.intensity - 50.0).abs() < 1e-6);
     }
 }
@@ -2201,7 +2216,7 @@ mod deisotope_intensity_inversion_regression_test {
     #[test]
     fn weaker_peak_cannot_absorb_a_much_stronger_one_as_its_isotope() {
         let peaks = vec![
-            Peak::new(328.2506, 51.0),  // minor H-loss fragment, NOT a monoisotopic anchor
+            Peak::new(328.2506, 51.0), // minor H-loss fragment, NOT a monoisotopic anchor
             Peak::new(329.2572, 1000.0), // real base peak / precursor, 1.0066 Da higher
         ];
         let mut s = MassSpectralRecord::new(peaks, 1, 0);
@@ -2210,9 +2225,17 @@ mod deisotope_intensity_inversion_regression_test {
 
         // Both peaks must survive: 329.2572 is far too intense to be an isotope of 328.2506.
         assert_eq!(s.peaks().len(), 2);
-        let base = s.peaks().iter().find(|p| (p.mz - 329.2572).abs() < 1e-6).unwrap();
+        let base = s
+            .peaks()
+            .iter()
+            .find(|p| (p.mz - 329.2572).abs() < 1e-6)
+            .unwrap();
         assert!((base.intensity - 1000.0).abs() < 1e-3);
-        let minor = s.peaks().iter().find(|p| (p.mz - 328.2506).abs() < 1e-6).unwrap();
+        let minor = s
+            .peaks()
+            .iter()
+            .find(|p| (p.mz - 328.2506).abs() < 1e-6)
+            .unwrap();
         assert!((minor.intensity - 51.0).abs() < 1e-3);
     }
 
@@ -2230,7 +2253,11 @@ mod deisotope_intensity_inversion_regression_test {
         Deisotope::new(1, 0.005, 5).operate_single(&mut s);
 
         assert_eq!(s.peaks().len(), 1);
-        let merged = s.peaks().iter().find(|p| (p.mz - 500.0).abs() < 1e-6).unwrap();
+        let merged = s
+            .peaks()
+            .iter()
+            .find(|p| (p.mz - 500.0).abs() < 1e-6)
+            .unwrap();
         assert!((merged.intensity - 1350.0).abs() < 1e-3);
     }
 }
@@ -2241,7 +2268,11 @@ mod remove_precursor_tests {
 
     fn precursor_test_spectrum(charge: i8, precursor_mz: f64) -> MassSpectralRecord {
         let mut s = MassSpectralRecord::new(
-            vec![Peak::new(100.0, 1.0), Peak::new(precursor_mz, 1.0), Peak::new(precursor_mz + 1.003355, 1.0)],
+            vec![
+                Peak::new(100.0, 1.0),
+                Peak::new(precursor_mz, 1.0),
+                Peak::new(precursor_mz + 1.003355, 1.0),
+            ],
             charge,
             0,
         );
