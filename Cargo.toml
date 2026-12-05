@@ -49,7 +49,9 @@ faer = { version = "0.24", features = ["nightly", "sparse", "rayon"], default-fe
 wgpu = {version="29.0.1", optional = true}
 pollster = {version="0.4.0", optional = true}
 rkyv = "0.8.16"
-libdeflater = "1.25.2"
+# libdeflate-sys 1.27.0 does not compile with current MSVC ("C atomics require
+# C11 or later"); stay below it until that is fixed upstream.
+libdeflater = ">=1.25.2, <1.27"
 oxidane = { version = "0.4.0", default-features = false, optional = true }
 candle-core = { version = "0.11.0", optional = true }
 candle-nn = { version = "0.11.0", optional = true }
@@ -86,6 +88,14 @@ gpu = ["dep:wgpu", "dep:pollster"]
 # The `oxidems` command-line tool (src/bin/oxidems.rs).
 cli = ["dep:clap"]
 # plotting = ["dep:plotters"]
+
+# gemm-common has fp16 inline assembly outside any target-feature gate. With
+# optimisation it is only compiled where used (nowhere here); at opt-level 0
+# rustc compiles every #[inline] function, and the assembler rejects it on
+# aarch64 Linux ("instruction requires: fullfp16"). Optimising that one
+# dependency keeps debug builds and `cargo test` working there.
+[profile.dev.package.gemm-common]
+opt-level = 1
 
 [profile.release]
 debug = true
