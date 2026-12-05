@@ -79,7 +79,7 @@ const FAST_BATCH_NUMBER: usize = 10000;
 /// Below this many spectra the dense path always uses the triangular
 /// matmul: per-partition setup dominates when a partition holds a handful of
 /// spectra (the median on PXD021518 is 9).
-const WINDOWED_DENSE_MIN_SPECTRA: usize = 8192;
+const WINDOWED_DENSE_MIN_SPECTRA: usize = 256;
 /// A partition must span at least this many precursor tolerance widths
 /// before block-windowed edges beat the triangular matmul. The triangle
 /// computes `n^2 / 2` products; the block scheme computes whole

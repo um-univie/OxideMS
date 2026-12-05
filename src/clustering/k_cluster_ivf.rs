@@ -943,7 +943,7 @@ pub fn graph_dbscan(
 /// this caps the pathological case where a huge run of spectra sits inside a
 /// single tolerance width, which would otherwise put a `rows x rows` score
 /// matrix on the heap.
-pub const WINDOWED_EDGES_BLOCK_SIZE: usize = 4096;
+pub const WINDOWED_EDGES_BLOCK_SIZE: usize = 256;
 
 /// How many tolerance widths of mass a [`windowed_mass_edges`] block may span
 /// before it is cut. A block costs `rows x window_len` dot products but only
