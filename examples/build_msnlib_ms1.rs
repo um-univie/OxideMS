@@ -13,9 +13,9 @@
 //!
 //! Usage: build_msnlib_ms1 <msnlib.mgf> <mzml_dir> <out.mgf>
 
-use oxidems_lib::io::mgf::MgfParser;
-use oxidems_lib::io::mzml::{MzmlParser, MzmlParserConfig};
-use oxidems_lib::spectrum::Peak;
+use oxidems::io::mgf::MgfParser;
+use oxidems::io::mzml::{MzmlParser, MzmlParserConfig};
+use oxidems::spectrum::Peak;
 use std::collections::HashMap;
 use std::io::Write;
 

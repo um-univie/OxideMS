@@ -1,4 +1,4 @@
-//! `oxidems_lib::simd` (pulp) against the sequential `f32` loops of the
+//! `oxidems::simd` (pulp) against the sequential `f32` loops of the
 //! `similarity` crate it replaced.
 
 use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
@@ -45,7 +45,7 @@ fn bench(c: &mut Criterion) {
             bench.iter(|| sequential_cosine(black_box(&a), black_box(&b)))
         });
         cosine.bench_with_input(BenchmarkId::new("pulp", len), &len, |bench, _| {
-            bench.iter(|| oxidems_lib::simd::cosine_similarity(black_box(&a), black_box(&b)))
+            bench.iter(|| oxidems::simd::cosine_similarity(black_box(&a), black_box(&b)))
         });
     }
     cosine.finish();
@@ -57,7 +57,7 @@ fn bench(c: &mut Criterion) {
             bench.iter(|| sequential_euclidean(black_box(&a), black_box(&b)))
         });
         euclidean.bench_with_input(BenchmarkId::new("pulp", len), &len, |bench, _| {
-            bench.iter(|| oxidems_lib::simd::euclidean_distance(black_box(&a), black_box(&b)))
+            bench.iter(|| oxidems::simd::euclidean_distance(black_box(&a), black_box(&b)))
         });
     }
     euclidean.finish();

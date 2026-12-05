@@ -11,16 +11,16 @@
 //! 6. Exports candidate annotations, feature quantities, and a run manifest.
 //! Chemical classification is disabled; scores are not calibrated probabilities.
 
-use oxidems_lib::feature_extraction::{FeatureFinder, FeatureFinderConfig, Ms1Run};
-use oxidems_lib::io::mzml::MzmlParser;
-use oxidems_lib::sirius::Adduct;
-use oxidems_lib::sirius::fingerprint::{FingerprintPredictor, StructureDatabase};
-use oxidems_lib::sirius::workflow::{
+use oxidems::feature_extraction::{FeatureFinder, FeatureFinderConfig, Ms1Run};
+use oxidems::io::mzml::MzmlParser;
+use oxidems::sirius::Adduct;
+use oxidems::sirius::fingerprint::{FingerprintPredictor, StructureDatabase};
+use oxidems::sirius::workflow::{
     AdductSearchStrategy, AnnotationProfile, SiriusClusteringWorkflow, SiriusWorkflowConfig,
     WorkflowPreset,
 };
-use oxidems_lib::spectrum::{MassSpectralRecord, Peak};
-use oxidems_lib::workflow::MassTolerance;
+use oxidems::spectrum::{MassSpectralRecord, Peak};
+use oxidems::workflow::MassTolerance;
 
 use rayon::prelude::*;
 use std::collections::HashMap;
@@ -189,7 +189,7 @@ fn main() {
         .collect();
     let ff_duration = t_ff.elapsed();
 
-    let ms2_linked_features: Vec<&oxidems_lib::feature_extraction::Feature> = feature_table
+    let ms2_linked_features: Vec<&oxidems::feature_extraction::Feature> = feature_table
         .features
         .iter()
         .filter(|f| !f.linked_ms2_ids.is_empty())
@@ -313,7 +313,7 @@ fn main() {
 
     // 6. Annotate Features with Linked MS2 Spectra
     // Sort features by chromatographic area descending
-    let mut candidate_features: Vec<oxidems_lib::feature_extraction::Feature> = feature_table
+    let mut candidate_features: Vec<oxidems::feature_extraction::Feature> = feature_table
         .features
         .into_iter()
         .filter(|f| !f.linked_ms2_ids.is_empty())
@@ -425,7 +425,7 @@ fn main() {
                 if let Some(top) = ann.top_candidate() {
                     if dgat_checkpoint.is_some() && !top.tree.edges.is_empty() {
                         if let Some(ref db) = active_workflow.structure_database {
-                            let (nodes, edges, edge_feats) = oxidems_lib::sirius::fingerprint::features::tree_graph(&top.tree, record.get_charge());
+                            let (nodes, edges, edge_feats) = oxidems::sirius::fingerprint::features::tree_graph(&top.tree, record.get_charge());
                             let candidates: Vec<_> = db.get_candidates_for_context(&top.formula, active_workflow.config.sample_context)
                                 .iter().map(|c| serde_json::json!({"name": c.name, "smiles": c.smiles, "inchi_key": c.inchi_key})).collect();
                             dgat_requests.lock().unwrap().push(serde_json::json!({"id": feat.id,
@@ -708,7 +708,7 @@ fn main() {
 /// Missing window metadata produces None, not an assumed purity of 100%.
 fn isolation_purity(
     run: &Ms1Run,
-    feat: &oxidems_lib::feature_extraction::Feature,
+    feat: &oxidems::feature_extraction::Feature,
     record: &MassSpectralRecord,
     tolerance: MassTolerance,
 ) -> Option<f32> {

@@ -1,5 +1,5 @@
-use oxidems_lib::sirius::*;
-use oxidems_lib::workflow::MassTolerance;
+use oxidems::sirius::*;
+use oxidems::workflow::MassTolerance;
 use std::time::Instant;
 
 fn main() {
@@ -97,7 +97,7 @@ fn main() {
             let theo = top.theoretical_isotope_pattern();
             // Anchor observed intensities on the monoisotopic peak, the way the
             // scorer does — ratios to M0, not fractions of the whole window.
-            let near = |mz: f64, p: &oxidems_lib::spectrum::Peak| (p.mz - mz).abs() / mz < 15e-6;
+            let near = |mz: f64, p: &oxidems::spectrum::Peak| (p.mz - mz).abs() / mz < 15e-6;
             let m0_obs = theo.first().and_then(|(mz, _)| {
                 env.iter()
                     .filter(|p| near(*mz, p))

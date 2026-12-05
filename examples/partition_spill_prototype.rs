@@ -17,7 +17,7 @@
 //!   cargo run --release --example partition_spill_prototype -- \
 //!       <SPILL_DIR> <FILE_OR_DIR>...
 
-use oxidems_lib::clustering::cluster::experiment::SpectralExperiment;
+use oxidems::clustering::cluster::experiment::SpectralExperiment;
 use std::fs;
 use std::path::Path;
 use std::time::Instant;

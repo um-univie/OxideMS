@@ -24,9 +24,9 @@
 //! dominant per-run cost measured in astral_doe_screen.rs) below 10% of
 //! total runtime instead of ~100%.
 
-use oxidems_lib::clustering::cluster::experiment::SpectralExperiment;
-use oxidems_lib::spectrum::MSNSpectrum;
-use oxidems_lib::workflow::{
+use oxidems::clustering::cluster::experiment::SpectralExperiment;
+use oxidems::spectrum::MSNSpectrum;
+use oxidems::workflow::{
     FilterIntensityRelative, KeepTopNPeaks, LogTransformIntensity, MassTolerance, MinMZRangeFilter,
     MinNumberOfPeaks, SquareRootTransformIntensity,
 };

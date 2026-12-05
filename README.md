@@ -16,27 +16,23 @@ The library targets large-scale experiments — hundreds of MGF files, millions 
 - **Workflow** — composable preprocessing pipeline with 16 built-in operations and parallelism via Rayon
 - **Clustering** — DBSCAN over cosine similarity with exact (sparse matrix) and approximate (hashed) modes
 - **Plotting** — single/mirror spectrum plots and a full batch of experiment-level diagnostic charts
-- **Machine learning** — CNN-based isotope detector built on the [Burn](https://burn.dev) framework *(experimental)*
 
 ## Installation
 
-Add to your `Cargo.toml`:
-
 ```toml
 [dependencies]
-oxidems_lib = { git = "https://github.com/um-univie/OxideMS", branch = "main" }
+oxidems = "0.2"
 
-# Optional features
-# oxidems_lib = { git = "...", features = ["gpu"] }   # GPU-accelerated similarity
-# oxidems_lib = { git = "...", features = ["ml"] }    # Burn-based machine learning
+# GPU-accelerated similarity:
+# oxidems = { version = "0.2", features = ["gpu"] }
 ```
 
 The default `sirius` feature builds the SIRIUS-style annotation stack
-(`oxidems_lib::sirius`), which pulls in candle, good_lp and
+(`oxidems::sirius`), which pulls in candle, good_lp and
 `oxidane`. Clustering-only users should turn it off:
 
 ```toml
-oxidems_lib = { git = "https://github.com/um-univie/OxideMS", branch = "main", default-features = false }
+oxidems = { version = "0.2", default-features = false }
 ```
 
 ## Command-line tool
@@ -45,7 +41,7 @@ The `cli` feature builds an `oxidems` binary for quick work on spectral files.
 Clustering has its own CLI, [RedshiftMS](https://github.com/um-univie/RedshiftMS).
 
 ```bash
-cargo install --git https://github.com/um-univie/OxideMS --features cli
+cargo install oxidems --features cli
 
 oxidems info data/                        # spectra per MS level, charges, m/z and RT ranges
 oxidems convert run.mzML -o run.mgf       # MS/MS spectra to MGF (--ms-level 0 keeps all)
@@ -62,10 +58,10 @@ options.
 
 ## Parsing
 
-MGF (Mascot Generic Format) and mzML are both supported input formats, dispatched automatically by file extension (`oxidems_lib::io::read_spectra`) — a single input folder may freely mix `.mgf` and `.mzML` files. Both parsers use memory-mapped I/O with no intermediate string allocations, making them suitable for very large files.
+MGF (Mascot Generic Format) and mzML are both supported input formats, dispatched automatically by file extension (`oxidems::io::read_spectra`) — a single input folder may freely mix `.mgf` and `.mzML` files. Both parsers use memory-mapped I/O with no intermediate string allocations, making them suitable for very large files.
 
 ```rust
-use oxidems_lib::io::mgf::MgfParser;
+use oxidems::io::mgf::MgfParser;
 
 let mut parser = MgfParser::default();
 let spectra = parser.parse_file("experiment.mgf").unwrap();
@@ -75,7 +71,7 @@ println!("Parsed {} spectra", spectra.len());
 For a folder of MGF files processed in parallel across files (each file parsed sequentially to avoid contention):
 
 ```rust
-use oxidems_lib::clustering::cluster::experiment::SpectralExperiment;
+use oxidems::clustering::cluster::experiment::SpectralExperiment;
 
 let mut exp = SpectralExperiment::proteomics();
 exp.ingest_files_parallel("data/mgf_files/");
@@ -86,7 +82,7 @@ MGF metadata fields (e.g. `PEPMASS`, `CHARGE`, `RTINSECONDS`, `SCANS`) are parse
 Writing processed spectra back to MGF:
 
 ```rust
-use oxidems_lib::io::mgf::MgfWriter;
+use oxidems::io::mgf::MgfWriter;
 
 let writer = MgfWriter::default();
 writer.write_to_file(&spectra, "processed.mgf").unwrap();
@@ -99,8 +95,8 @@ writer.write_to_file(&spectra, "processed.mgf").unwrap();
 The workflow system is a sequential pipeline of operations applied to a slice of `MassSpectralRecord`s. Each step implements either `Operation` (sees all spectra) or the more common `SingleOperation` (one spectrum at a time), which gets parallel dispatch via Rayon for free.
 
 ```rust
-use oxidems_lib::MassSpectralRecord;
-use oxidems_lib::workflow::*;
+use oxidems::MassSpectralRecord;
+use oxidems::workflow::*;
 
 let mut wfm = WorkFlowManager::new();
 wfm.add_operation(FilterMZ::new(101.0, 1500.0));
@@ -179,7 +175,7 @@ Clustering groups spectra that share a similar fragmentation pattern — useful 
 ### Basic usage
 
 ```rust
-use oxidems_lib::clustering::cluster::experiment::SpectralExperiment;
+use oxidems::clustering::cluster::experiment::SpectralExperiment;
 
 let mut exp = SpectralExperiment::proteomics();
 
@@ -227,8 +223,8 @@ The output CSV contains one row per clustered spectrum with columns: `identifier
 ### Engine configuration
 
 ```rust
-use oxidems_lib::clustering::cluster::experiment::SpectralExperiment;
-use oxidems_lib::workflow::MassTolerance;
+use oxidems::clustering::cluster::experiment::SpectralExperiment;
+use oxidems::workflow::MassTolerance;
 
 let mut exp = SpectralExperiment::proteomics();
 exp.engine.epsilon = 0.05;                                // cosine distance threshold
@@ -265,7 +261,7 @@ println!("N10: {}", n10);
 ### Single and mirror spectrum plots
 
 ```rust
-use oxidems_lib::plotting::SpectrumPlotter;
+use oxidems::plotting::SpectrumPlotter;
 
 let plotter = SpectrumPlotter::new()
     .dimensions(1200, 600)
@@ -284,7 +280,7 @@ plotter.plot_mirror(&query, &reference, "mirror.png").unwrap();
 `SpectrumAnalyzer` produces a battery of diagnostic plots from a collection of `MSNSpectrum` objects.
 
 ```rust
-use oxidems_lib::plotting::SpectrumAnalyzer;
+use oxidems::plotting::SpectrumAnalyzer;
 
 let analyzer = SpectrumAnalyzer::new(spectra);
 analyzer.plot_mz_rt("mz_rt.png").unwrap();
@@ -310,26 +306,6 @@ Available plots:
 | `plot_mz_rt_by_charge` | m/z vs. RT faceted by charge state |
 | `plot_3d_landscape` | 3D surface of m/z × RT intensity |
 | `plot_kendrick_mass_defect` | Kendrick mass defect — CHO composition diagnostic |
-
----
-
-## Machine learning *(experimental)*
-
-The `ml` feature flag enables a CNN-based model for isotope peak detection, built on the [Burn](https://burn.dev) deep learning framework with a WGPU backend for GPU training.
-
-```toml
-oxidems_lib = { path = "...", features = ["ml"] }
-```
-
-The current model (`IsotopeDetector`) is a lightweight 1D convolutional network that classifies peaks in 40 Da windows as noise, monoisotopic, or isotope. Training uses labeled windows derived from known spectra.
-
-Planned ML capabilities include:
-
-- Spectral library matching with learned similarity embeddings
-- De novo peptide/metabolite sequencing support
-- Charge state and adduct prediction
-
-This module is under active development and the API is not yet stable.
 
 ---
 

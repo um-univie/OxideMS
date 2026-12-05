@@ -32,9 +32,9 @@
 //! Writes `<out_prefix>_identity.csv` (one row per labelled spectrum) and
 //! `<out_prefix>_scores.csv` (one row per clustering).
 
-use oxidems_lib::clustering::cluster::engine::OverlapMeasure;
-use oxidems_lib::clustering::cluster::experiment::SpectralExperiment;
-use oxidems_lib::spectrum::MSNSpectrum;
+use oxidems::clustering::cluster::engine::OverlapMeasure;
+use oxidems::clustering::cluster::experiment::SpectralExperiment;
+use oxidems::spectrum::MSNSpectrum;
 use rayon::prelude::*;
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader};
@@ -441,8 +441,8 @@ fn main() {
     let n_ids = experiment.metadata.len();
     let raw_total = experiment.total_spectra_ingested;
     let fragment_tolerance = match experiment.engine.hasher.tolerance {
-        oxidems_lib::workflow::MassTolerance::Da(t) => t,
-        oxidems_lib::workflow::MassTolerance::Ppm(_) => 0.05,
+        oxidems::workflow::MassTolerance::Da(t) => t,
+        oxidems::workflow::MassTolerance::Ppm(_) => 0.05,
     };
     let precursor_tolerance = experiment.engine.mz_tolerance;
 

@@ -3,7 +3,7 @@
 //! Indexes molecular structures, pre-computes 2,214-bit bit-packed fingerprints,
 //! and writes them to high-speed binary checkpoint files for sub-millisecond loading.
 
-use oxidems_lib::sirius::fingerprint::{
+use oxidems::sirius::fingerprint::{
     DatabaseScope, FingerprintPredictor, FingerprintSearcher, SampleContext, StructureDatabase,
 };
 use std::path::Path;

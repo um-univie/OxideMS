@@ -1,5 +1,5 @@
-use oxidems_lib::clustering::cluster::experiment::SpectralExperiment;
-use oxidems_lib::plotting::ClusterQualityAnalyzer;
+use oxidems::clustering::cluster::experiment::SpectralExperiment;
+use oxidems::plotting::ClusterQualityAnalyzer;
 
 fn main() {
     let path = "tests/PXD000561_pilot";

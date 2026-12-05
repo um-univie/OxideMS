@@ -14,8 +14,8 @@
 //! GNPS's InChIKey ground truth and its own known spectral-variability
 //! ceiling.
 
-use oxidems_lib::clustering::cluster::experiment::SpectralExperiment;
-use oxidems_lib::workflow::{
+use oxidems::clustering::cluster::experiment::SpectralExperiment;
+use oxidems::workflow::{
     FilterIntensityRelative, KeepTopNPeaks, LogTransformIntensity, MassTolerance, MinMZRangeFilter,
     MinNumberOfPeaks, SquareRootTransformIntensity,
 };

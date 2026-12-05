@@ -1,10 +1,10 @@
-use oxidems_lib::io::mgf::MgfParser;
-use oxidems_lib::sirius::adduct::Adduct;
-use oxidems_lib::sirius::fingerprint::{FingerprintPredictor, StructureDatabase};
-use oxidems_lib::sirius::workflow::{
+use oxidems::io::mgf::MgfParser;
+use oxidems::sirius::adduct::Adduct;
+use oxidems::sirius::fingerprint::{FingerprintPredictor, StructureDatabase};
+use oxidems::sirius::workflow::{
     AdductSearchStrategy, SiriusClusteringWorkflow, SiriusWorkflowConfig, WorkflowPreset,
 };
-use oxidems_lib::workflow::MassTolerance;
+use oxidems::workflow::MassTolerance;
 use std::path::Path;
 
 fn main() {

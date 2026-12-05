@@ -1,10 +1,10 @@
 //! Evaluate the application's exact profile implementations, with per-candidate diagnostics.
 //! Usage: evaluate_pipeline_profiles INPUT.mgf OUTPUT.jsonl [LIMIT=200]
-use oxidems_lib::io::mgf::MgfParser;
-use oxidems_lib::sirius::workflow::{
+use oxidems::io::mgf::MgfParser;
+use oxidems::sirius::workflow::{
     AnnotationProfile, SiriusClusteringWorkflow, SiriusWorkflowConfig,
 };
-use oxidems_lib::sirius::{Adduct, Formula};
+use oxidems::sirius::{Adduct, Formula};
 use rayon::prelude::*;
 use std::io::Write;
 use std::time::Instant;
@@ -57,7 +57,7 @@ fn main() {
             .unwrap_or_else(|| if negative { Adduct::deprotonated() } else { Adduct::protonated() });
         let ms1: Vec<_> = record.get_metadata("MS1PEAKS").unwrap_or("").split_whitespace().filter_map(|s| {
             let (mz, intensity) = s.split_once(':')?;
-            Some(oxidems_lib::spectrum::Peak::new(mz.parse().ok()?, intensity.parse().ok()?))
+            Some(oxidems::spectrum::Peak::new(mz.parse().ok()?, intensity.parse().ok()?))
         }).collect();
         let mut arms = Vec::new();
         for (profile, workflow) in profiles.iter().zip(&workflows) {

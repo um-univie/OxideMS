@@ -17,14 +17,12 @@
 //! Usage:
 //!   compare_trees_sirius <spectra.mgf> [--limit N] [--ppm P] [--max-peaks M] [--out DIR]
 
-use oxidems_lib::io::mgf::MgfParser;
-use oxidems_lib::sirius::rules::LossGate;
-use oxidems_lib::sirius::solver::ScoringModel;
-use oxidems_lib::sirius::{
-    Adduct, Formula, FragmentationTreeBuilder, SolverKind, TreeSolverConfig,
-};
-use oxidems_lib::spectrum::Peak;
-use oxidems_lib::workflow::MassTolerance;
+use oxidems::io::mgf::MgfParser;
+use oxidems::sirius::rules::LossGate;
+use oxidems::sirius::solver::ScoringModel;
+use oxidems::sirius::{Adduct, Formula, FragmentationTreeBuilder, SolverKind, TreeSolverConfig};
+use oxidems::spectrum::Peak;
+use oxidems::workflow::MassTolerance;
 use std::fmt::Write as _;
 use std::fs;
 use std::str::FromStr;

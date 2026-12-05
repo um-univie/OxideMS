@@ -8,8 +8,8 @@
 //! # Quick start
 //!
 //! ```
-//! use oxidems_lib::MassSpectralRecord;
-//! use oxidems_lib::workflow::{WorkFlowManager, Normalize, FilterMZ, KeepTopNPeaks};
+//! use oxidems::MassSpectralRecord;
+//! use oxidems::workflow::{WorkFlowManager, Normalize, FilterMZ, KeepTopNPeaks};
 //!
 //! let mut spectra = vec![
 //!     MassSpectralRecord::from_tuples(&[(50.0f32, 100.0), (200.0, 800.0), (600.0, 400.0)]),
@@ -55,7 +55,7 @@ impl MassTolerance {
     /// # Examples
     ///
     /// ```
-    /// use oxidems_lib::workflow::MassTolerance;
+    /// use oxidems::workflow::MassTolerance;
     ///
     /// let da = MassTolerance::Da(0.02);
     /// assert_eq!(da.tolerance_at(500.0), 0.02);
@@ -79,7 +79,7 @@ impl MassTolerance {
     /// # Examples
     ///
     /// ```
-    /// use oxidems_lib::workflow::MassTolerance;
+    /// use oxidems::workflow::MassTolerance;
     ///
     /// let tol = MassTolerance::Da(0.05);
     /// assert!(tol.is_within(200.00, 200.03));
@@ -133,8 +133,8 @@ impl<T: SingleOperation + Sync> Operation for T {
 /// # Examples
 ///
 /// ```
-/// use oxidems_lib::MassSpectralRecord;
-/// use oxidems_lib::workflow::{WorkFlowManager, Normalize, KeepTopNPeaks};
+/// use oxidems::MassSpectralRecord;
+/// use oxidems::workflow::{WorkFlowManager, Normalize, KeepTopNPeaks};
 ///
 /// let mut spectra = vec![
 ///     MassSpectralRecord::from_tuples(&[(100.0f32, 200.0), (200.0, 1000.0), (300.0, 50.0)]),
@@ -308,8 +308,8 @@ impl FilterReport {
 /// # Examples
 ///
 /// ```
-/// use oxidems_lib::MassSpectralRecord;
-/// use oxidems_lib::workflow::{SingleOperation, Normalize};
+/// use oxidems::MassSpectralRecord;
+/// use oxidems::workflow::{SingleOperation, Normalize};
 ///
 /// let mut s = MassSpectralRecord::from_tuples(&[(100.0f32, 200.0), (200.0, 800.0)]);
 /// Normalize {}.operate_single(&mut s);
@@ -351,8 +351,8 @@ struct_with_new!(
     /// # Examples
     ///
     /// ```
-    /// use oxidems_lib::MassSpectralRecord;
-    /// use oxidems_lib::workflow::{SingleOperation, KeepTopNPeaks};
+    /// use oxidems::MassSpectralRecord;
+    /// use oxidems::workflow::{SingleOperation, KeepTopNPeaks};
     ///
     /// let mut s = MassSpectralRecord::from_tuples(&[
     ///     (100.0f32, 50.0), (200.0, 900.0), (300.0, 300.0), (400.0, 100.0),
@@ -398,8 +398,8 @@ struct_with_new!(
     /// # Examples
     ///
     /// ```
-    /// use oxidems_lib::MassSpectralRecord;
-    /// use oxidems_lib::workflow::{SingleOperation, FilterMZ};
+    /// use oxidems::MassSpectralRecord;
+    /// use oxidems::workflow::{SingleOperation, FilterMZ};
     ///
     /// let mut s = MassSpectralRecord::from_tuples(&[
     ///     (50.0f32, 100.0), (200.0, 800.0), (600.0, 400.0),
@@ -432,8 +432,8 @@ struct_with_new!(
     /// # Examples
     ///
     /// ```
-    /// use oxidems_lib::MassSpectralRecord;
-    /// use oxidems_lib::workflow::{SingleOperation, FilterIntensity};
+    /// use oxidems::MassSpectralRecord;
+    /// use oxidems::workflow::{SingleOperation, FilterIntensity};
     ///
     /// let mut s = MassSpectralRecord::from_tuples(&[
     ///     (100.0f32, 5.0), (200.0, 50.0), (300.0, 500.0),
@@ -467,8 +467,8 @@ struct_with_new!(
     /// # Examples
     ///
     /// ```
-    /// use oxidems_lib::MassSpectralRecord;
-    /// use oxidems_lib::workflow::{SingleOperation, FilterIntensityRelative};
+    /// use oxidems::MassSpectralRecord;
+    /// use oxidems::workflow::{SingleOperation, FilterIntensityRelative};
     ///
     /// let mut s = MassSpectralRecord::from_tuples(&[
     ///     (100.0f32, 10.0), (200.0, 100.0), (300.0, 1000.0),
@@ -507,8 +507,8 @@ struct_with_new!(
     /// # Examples
     ///
     /// ```
-    /// use oxidems_lib::MassSpectralRecord;
-    /// use oxidems_lib::workflow::{SingleOperation, MinMZRangeFilter};
+    /// use oxidems::MassSpectralRecord;
+    /// use oxidems::workflow::{SingleOperation, MinMZRangeFilter};
     ///
     /// let mut narrow = MassSpectralRecord::from_tuples(&[(200.0f32, 100.0), (205.0, 200.0)]);
     /// MinMZRangeFilter::new(50.0).operate_single(&mut narrow);
@@ -561,8 +561,8 @@ struct_with_new!(
     /// # Examples
     ///
     /// ```
-    /// use oxidems_lib::MassSpectralRecord;
-    /// use oxidems_lib::workflow::{SingleOperation, CentroidPeaks};
+    /// use oxidems::MassSpectralRecord;
+    /// use oxidems::workflow::{SingleOperation, CentroidPeaks};
     ///
     /// // Two peaks within 0.05 Da of each other should merge; the third is separate.
     /// let mut s = MassSpectralRecord::from_tuples(&[
@@ -720,8 +720,8 @@ struct_with_new!(
     /// # Examples
     ///
     /// ```
-    /// use oxidems_lib::{MassSpectralRecord, Peak};
-    /// use oxidems_lib::workflow::{SingleOperation, Deisotope};
+    /// use oxidems::{MassSpectralRecord, Peak};
+    /// use oxidems::workflow::{SingleOperation, Deisotope};
     ///
     /// // Monoisotopic peak at 500.0 Da; M+1 isotope at ~501.003 Da (C13-C12 spacing, z=1).
     /// let peaks = vec![Peak::new(500.0, 1000.0), Peak::new(501.003, 300.0)];
@@ -808,8 +808,8 @@ struct_with_new!(
     /// # Examples
     ///
     /// ```
-    /// use oxidems_lib::{MassSpectralRecord, Peak};
-    /// use oxidems_lib::workflow::{SingleOperation, AssignPrecursorCharge};
+    /// use oxidems::{MassSpectralRecord, Peak};
+    /// use oxidems::workflow::{SingleOperation, AssignPrecursorCharge};
     ///
     /// // Precursor at 400.0 Da survives fragmentation with its +2 isotope envelope intact:
     /// // M+1 at 400.0 + 1.003355/2 ≈ 400.502, M+2 at ≈ 401.003.
@@ -906,8 +906,8 @@ struct_with_new!(
     /// # Examples
     ///
     /// ```
-    /// use oxidems_lib::MassSpectralRecord;
-    /// use oxidems_lib::workflow::{SingleOperation, ReplacePrecursor};
+    /// use oxidems::MassSpectralRecord;
+    /// use oxidems::workflow::{SingleOperation, ReplacePrecursor};
     ///
     /// let mut s = MassSpectralRecord::from_tuples(&[(100.0f32, 500.0), (450.0, 300.0)]);
     /// ReplacePrecursor::new().operate_single(&mut s);
@@ -933,8 +933,8 @@ struct_with_new!(
     /// # Examples
     ///
     /// ```
-    /// use oxidems_lib::MassSpectralRecord;
-    /// use oxidems_lib::workflow::{SingleOperation, MinNumberOfPeaks};
+    /// use oxidems::MassSpectralRecord;
+    /// use oxidems::workflow::{SingleOperation, MinNumberOfPeaks};
     ///
     /// let mut sparse = MassSpectralRecord::from_tuples(&[(100.0f32, 500.0), (200.0, 300.0)]);
     /// MinNumberOfPeaks::new(5).operate_single(&mut sparse);
@@ -971,8 +971,8 @@ struct_with_new!(
     /// # Examples
     ///
     /// ```
-    /// use oxidems_lib::MassSpectralRecord;
-    /// use oxidems_lib::workflow::{SingleOperation, DropUnknownCharge};
+    /// use oxidems::MassSpectralRecord;
+    /// use oxidems::workflow::{SingleOperation, DropUnknownCharge};
     ///
     /// let mut unknown = MassSpectralRecord::from_tuples(&[(100.0f32, 1.0)]);
     /// unknown.set_charge(0);
@@ -1005,8 +1005,8 @@ struct_with_new!(
     /// # Examples
     ///
     /// ```
-    /// use oxidems_lib::{MassSpectralRecord, Peak};
-    /// use oxidems_lib::workflow::{SingleOperation, RemovePrecursor, MassTolerance};
+    /// use oxidems::{MassSpectralRecord, Peak};
+    /// use oxidems::workflow::{SingleOperation, RemovePrecursor, MassTolerance};
     ///
     /// // Precursor at ~200.5 Da, charge +2.
     /// let peaks = vec![
@@ -1074,8 +1074,8 @@ struct_with_new!(
     /// # Examples
     ///
     /// ```
-    /// use oxidems_lib::MassSpectralRecord;
-    /// use oxidems_lib::workflow::{SingleOperation, AbsoluteIntensityFilter};
+    /// use oxidems::MassSpectralRecord;
+    /// use oxidems::workflow::{SingleOperation, AbsoluteIntensityFilter};
     ///
     /// let mut weak = MassSpectralRecord::from_tuples(&[(100.0f32, 50.0), (200.0, 80.0)]);
     /// AbsoluteIntensityFilter::new(100.0).operate_single(&mut weak);
@@ -1115,8 +1115,8 @@ struct_with_new!(
     /// # Examples
     ///
     /// ```
-    /// use oxidems_lib::MassSpectralRecord;
-    /// use oxidems_lib::workflow::{SingleOperation, LocalSNRFilter};
+    /// use oxidems::MassSpectralRecord;
+    /// use oxidems::workflow::{SingleOperation, LocalSNRFilter};
     ///
     /// // Intensities sorted: [10, 20, 1000, 2000]. n=4, percentile index=1 → noise=20.
     /// // Threshold = 20 * 5.0 = 100. Peaks with intensity ≥ 100 survive.
@@ -1162,8 +1162,8 @@ struct_with_new!(
     /// # Examples
     ///
     /// ```
-    /// use oxidems_lib::MassSpectralRecord;
-    /// use oxidems_lib::workflow::{SingleOperation, PeakDensityFilter};
+    /// use oxidems::MassSpectralRecord;
+    /// use oxidems::workflow::{SingleOperation, PeakDensityFilter};
     ///
     /// // 5 peaks within a 40 Da window — exceeds a limit of 3 per 100 Da.
     /// let mut dense = MassSpectralRecord::from_tuples(&[
@@ -1222,8 +1222,8 @@ struct_with_new!(
     /// # Examples
     ///
     /// ```
-    /// use oxidems_lib::MassSpectralRecord;
-    /// use oxidems_lib::workflow::{SingleOperation, SquareRootTransformIntensity};
+    /// use oxidems::MassSpectralRecord;
+    /// use oxidems::workflow::{SingleOperation, SquareRootTransformIntensity};
     ///
     /// let mut s = MassSpectralRecord::from_tuples(&[(100.0f32, 100.0), (200.0, 400.0)]);
     /// SquareRootTransformIntensity::new().operate_single(&mut s);
@@ -1265,8 +1265,8 @@ struct_with_new!(
     /// # Examples
     ///
     /// ```
-    /// use oxidems_lib::MassSpectralRecord;
-    /// use oxidems_lib::workflow::{SingleOperation, RankTransformIntensity};
+    /// use oxidems::MassSpectralRecord;
+    /// use oxidems::workflow::{SingleOperation, RankTransformIntensity};
     ///
     /// let mut s = MassSpectralRecord::from_tuples(&[(100.0f32, 5.0), (200.0, 900.0), (300.0, 50.0)]);
     /// RankTransformIntensity::new().operate_single(&mut s);
@@ -1310,8 +1310,8 @@ struct_with_new!(
     /// # Examples
     ///
     /// ```
-    /// use oxidems_lib::MassSpectralRecord;
-    /// use oxidems_lib::workflow::{SingleOperation, BinaryIntensity};
+    /// use oxidems::MassSpectralRecord;
+    /// use oxidems::workflow::{SingleOperation, BinaryIntensity};
     ///
     /// let mut s = MassSpectralRecord::from_tuples(&[(100.0f32, 5.0), (200.0, 900.0)]);
     /// BinaryIntensity::new().operate_single(&mut s);
@@ -1340,8 +1340,8 @@ struct_with_new!(
     /// # Examples
     ///
     /// ```
-    /// use oxidems_lib::MassSpectralRecord;
-    /// use oxidems_lib::workflow::{SingleOperation, LogTransformIntensity};
+    /// use oxidems::MassSpectralRecord;
+    /// use oxidems::workflow::{SingleOperation, LogTransformIntensity};
     ///
     /// let mut s = MassSpectralRecord::from_tuples(&[(100.0f32, 0.0), (200.0, (std::f32::consts::E - 1.0))]);
     /// LogTransformIntensity::new().operate_single(&mut s);
@@ -1448,8 +1448,8 @@ struct_with_new!(
     /// # Examples
     ///
     /// ```
-    /// use oxidems_lib::MassSpectralRecord;
-    /// use oxidems_lib::workflow::{SingleOperation, TICNormalize};
+    /// use oxidems::MassSpectralRecord;
+    /// use oxidems::workflow::{SingleOperation, TICNormalize};
     ///
     /// let mut s = MassSpectralRecord::from_tuples(&[
     ///     (100.0f32, 100.0), (200.0, 300.0), (300.0, 600.0),
@@ -1488,8 +1488,8 @@ struct_with_new!(
     /// # Examples
     ///
     /// ```
-    /// use oxidems_lib::MassSpectralRecord;
-    /// use oxidems_lib::workflow::{SingleOperation, WindowedNormalize};
+    /// use oxidems::MassSpectralRecord;
+    /// use oxidems::workflow::{SingleOperation, WindowedNormalize};
     ///
     /// // Window 1 [100,200): weak signal. Window 2 [200,300): strong signal.
     /// // A global Normalize would flatten window 1 to near-zero; this doesn't.
@@ -1551,8 +1551,8 @@ struct_with_new!(
     /// # Examples
     ///
     /// ```
-    /// use oxidems_lib::{MassSpectralRecord, Peak};
-    /// use oxidems_lib::workflow::{SingleOperation, NeutralLossFilter, MassTolerance};
+    /// use oxidems::{MassSpectralRecord, Peak};
+    /// use oxidems::workflow::{SingleOperation, NeutralLossFilter, MassTolerance};
     ///
     /// // Precursor at 300.0 Da, charge +1. Loss of water (18.0106 Da) puts a fragment at
     /// // 281.9894 Da.
@@ -1623,8 +1623,8 @@ struct_with_new!(
     /// # Examples
     ///
     /// ```
-    /// use oxidems_lib::MassSpectralRecord;
-    /// use oxidems_lib::workflow::{SingleOperation, BinPeaks};
+    /// use oxidems::MassSpectralRecord;
+    /// use oxidems::workflow::{SingleOperation, BinPeaks};
     ///
     /// // Two peaks land in the same 0.1 Da bin and merge into an intensity-weighted centroid;
     /// // a third peak lands in its own bin further away.
@@ -1692,8 +1692,8 @@ struct_with_new!(
     /// # Examples
     ///
     /// ```
-    /// use oxidems_lib::MassSpectralRecord;
-    /// use oxidems_lib::workflow::{SingleOperation, MzRecalibrate};
+    /// use oxidems::MassSpectralRecord;
+    /// use oxidems::workflow::{SingleOperation, MzRecalibrate};
     ///
     /// // A known reference compound at 200.0 Da is observed 10 ppm high across the board,
     /// // and so is every other peak in the (drift-affected) spectrum.
@@ -1765,8 +1765,8 @@ struct_with_new!(
     /// # Examples
     ///
     /// ```
-    /// use oxidems_lib::MassSpectralRecord;
-    /// use oxidems_lib::workflow::{SingleOperation, BaselineSubtract};
+    /// use oxidems::MassSpectralRecord;
+    /// use oxidems::workflow::{SingleOperation, BaselineSubtract};
     ///
     /// // One 100 Da window with 3 peaks: intensities [50, 60, 500]. The 50th percentile
     /// // (nearest-rank on the sorted 3-element list) picks the middle value, 60, as the
@@ -1857,8 +1857,8 @@ struct_with_new!(
     /// # Examples
     ///
     /// ```
-    /// use oxidems_lib::MassSpectralRecord;
-    /// use oxidems_lib::workflow::{SingleOperation, SpectralEntropyFilter};
+    /// use oxidems::MassSpectralRecord;
+    /// use oxidems::workflow::{SingleOperation, SpectralEntropyFilter};
     ///
     /// // One dominant peak (99% of signal) => low entropy, gets cleared.
     /// let mut dominated = MassSpectralRecord::from_tuples(&[
@@ -1906,8 +1906,8 @@ struct_with_new!(
     /// # Examples
     ///
     /// ```
-    /// use oxidems_lib::MassSpectralRecord;
-    /// use oxidems_lib::workflow::{SingleOperation, EntropyWeightTransform};
+    /// use oxidems::MassSpectralRecord;
+    /// use oxidems::workflow::{SingleOperation, EntropyWeightTransform};
     ///
     /// // A dominant peak next to a much weaker one: low entropy, so intensities get
     /// // compressed (raised to a fractional power) — the weak peak's relative share grows.

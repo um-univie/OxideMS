@@ -11,8 +11,8 @@
 //! Usage:
 //!   parse_stats mgf   <file.mgf>   [reps] [--sequential]
 //!   parse_stats mzml  <file.mzML>  [reps] [--sequential]
-use oxidems_lib::io::mgf::{MgfParser, MgfParserConfig};
-use oxidems_lib::io::mzml::{MzmlParser, MzmlParserConfig};
+use oxidems::io::mgf::{MgfParser, MgfParserConfig};
+use oxidems::io::mzml::{MzmlParser, MzmlParserConfig};
 use std::time::Instant;
 
 fn warm_page_cache(path: &str) -> std::io::Result<()> {

@@ -1,16 +1,16 @@
 //! Experiment evaluating the impact of MS1 Isotopic Envelope on Formula & Structure Identification
 //! Compares MS2-only vs MS2 + MS1 Isotope Pattern across GNPS Diverse Standards.
 
-use oxidems_lib::io::mgf::MgfParser;
-use oxidems_lib::sirius::adduct::Adduct;
-use oxidems_lib::sirius::fingerprint::{FingerprintPredictor, StructureDatabase};
-use oxidems_lib::sirius::formula::Formula;
-use oxidems_lib::sirius::scoring::calculate_isotope_distribution;
-use oxidems_lib::sirius::workflow::{
+use oxidems::io::mgf::MgfParser;
+use oxidems::sirius::adduct::Adduct;
+use oxidems::sirius::fingerprint::{FingerprintPredictor, StructureDatabase};
+use oxidems::sirius::formula::Formula;
+use oxidems::sirius::scoring::calculate_isotope_distribution;
+use oxidems::sirius::workflow::{
     AdductSearchStrategy, SiriusClusteringWorkflow, SiriusWorkflowConfig, WorkflowPreset,
 };
-use oxidems_lib::spectrum::Peak;
-use oxidems_lib::workflow::MassTolerance;
+use oxidems::spectrum::Peak;
+use oxidems::workflow::MassTolerance;
 use std::collections::HashMap;
 use std::path::Path;
 use std::str::FromStr;

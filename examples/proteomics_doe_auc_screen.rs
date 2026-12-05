@@ -25,10 +25,10 @@
 //! overall_spectrum_annotations.csv in the same directory) -- this binary
 //! takes the data root (e.g. "tests" or "../tests") as argv[1].
 
-use oxidems_lib::clustering::cluster::experiment::SpectralExperiment;
-use oxidems_lib::clustering::cluster::flat_clusters::FlatClusters;
-use oxidems_lib::spectrum::MSNSpectrum;
-use oxidems_lib::workflow::{
+use oxidems::clustering::cluster::experiment::SpectralExperiment;
+use oxidems::clustering::cluster::flat_clusters::FlatClusters;
+use oxidems::spectrum::MSNSpectrum;
+use oxidems::workflow::{
     FilterIntensityRelative, KeepTopNPeaks, LogTransformIntensity, MassTolerance, MinMZRangeFilter,
     MinNumberOfPeaks, SquareRootTransformIntensity,
 };

@@ -10,7 +10,7 @@
 //!   - cluster count
 
 use itertools::Itertools;
-use oxidems_lib::{
+use oxidems::{
     clustering::cluster::{
         engine::{ClusterEngine, SpectrumMetadata},
         experiment::SpectralExperiment,

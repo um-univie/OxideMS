@@ -6,13 +6,13 @@
 //! 3. CANOPUS ClassyFire chemical taxonomy prediction
 //! 4. Backward structure score feedback boosting the authentic formula to Rank #1
 
-use oxidems_lib::io::mgf::MgfParser;
-use oxidems_lib::sirius::Adduct;
-use oxidems_lib::sirius::fingerprint::{DatabaseScope, FingerprintPredictor, StructureDatabase};
-use oxidems_lib::sirius::workflow::{
+use oxidems::io::mgf::MgfParser;
+use oxidems::sirius::Adduct;
+use oxidems::sirius::fingerprint::{DatabaseScope, FingerprintPredictor, StructureDatabase};
+use oxidems::sirius::workflow::{
     AdductSearchStrategy, SiriusClusteringWorkflow, SiriusWorkflowConfig, WorkflowPreset,
 };
-use oxidems_lib::workflow::MassTolerance;
+use oxidems::workflow::MassTolerance;
 use rayon::prelude::*;
 use std::path::Path;
 use std::time::Instant;

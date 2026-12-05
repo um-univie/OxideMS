@@ -1,5 +1,5 @@
-use oxidems_lib::clustering::cluster::experiment::SpectralExperiment;
-use oxidems_lib::plotting::ClusterQualityAnalyzer;
+use oxidems::clustering::cluster::experiment::SpectralExperiment;
+use oxidems::plotting::ClusterQualityAnalyzer;
 use std::path::{Path, PathBuf};
 
 fn find_mgf_files(dir: &Path, out: &mut Vec<PathBuf>) {

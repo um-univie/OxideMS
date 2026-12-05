@@ -1,7 +1,7 @@
-use oxidems_lib::io::mgf::MgfParser;
-use oxidems_lib::sirius::*;
-use oxidems_lib::spectrum::Peak;
-use oxidems_lib::workflow::MassTolerance;
+use oxidems::io::mgf::MgfParser;
+use oxidems::sirius::*;
+use oxidems::spectrum::Peak;
+use oxidems::workflow::MassTolerance;
 use rayon::prelude::*;
 use std::fs::{self, File};
 use std::io::{BufRead, BufReader, Write};

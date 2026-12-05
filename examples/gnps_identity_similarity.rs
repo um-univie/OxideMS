@@ -18,9 +18,9 @@
 //! the whole point is a distribution, not exhaustive enumeration of a
 //! 25,456-member group's 324M pairs.
 
-use oxidems_lib::io::mgf::MgfParser;
-use oxidems_lib::spectrum::BinnedSpectrumConfig;
-use oxidems_lib::workflow::{MassTolerance, RemovePrecursor, WorkFlowManager};
+use oxidems::io::mgf::MgfParser;
+use oxidems::spectrum::BinnedSpectrumConfig;
+use oxidems::workflow::{MassTolerance, RemovePrecursor, WorkFlowManager};
 use std::collections::HashMap;
 use std::fs;
 
@@ -71,7 +71,7 @@ fn main() {
     // inchikey -> list of (binned intensities as sparse (bin_idx, intensity) after
     // alignment isn't needed here since we keep MassSpectralRecord and bin per-pair
     // lazily via to_binned(); store raw peaks instead, grouped by identity.
-    use oxidems_lib::MassSpectralRecord;
+    use oxidems::MassSpectralRecord;
     let mut groups: HashMap<String, Vec<MassSpectralRecord>> = HashMap::new();
 
     for path in &paths {

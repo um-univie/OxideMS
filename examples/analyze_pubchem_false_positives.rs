@@ -5,15 +5,15 @@
 //! 2. False discovery and score separation margin between authentic natural products and synthetic decoy isomers.
 //! 3. Database subsetting strategies (Bio/Natural Products vs. Full PubChem) for optimal precision.
 
-use oxidems_lib::io::mgf::MgfParser;
-use oxidems_lib::sirius::Adduct;
-use oxidems_lib::sirius::fingerprint::{
+use oxidems::io::mgf::MgfParser;
+use oxidems::sirius::Adduct;
+use oxidems::sirius::fingerprint::{
     BinaryFingerprint, FingerprintDictionary, FingerprintPredictor, FingerprintSearcher,
     TreeFeatureExtractor,
 };
-use oxidems_lib::sirius::formula::Formula;
-use oxidems_lib::sirius::solver::{FragmentationTreeBuilder, TreeSolverConfig};
-use oxidems_lib::workflow::MassTolerance;
+use oxidems::sirius::formula::Formula;
+use oxidems::sirius::solver::{FragmentationTreeBuilder, TreeSolverConfig};
+use oxidems::workflow::MassTolerance;
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::{BufRead, BufReader};
@@ -187,7 +187,7 @@ fn main() {
                 pred_probs[i] = 0.98;
             }
         }
-        let predicted_fp = oxidems_lib::sirius::fingerprint::PredictedFingerprint {
+        let predicted_fp = oxidems::sirius::fingerprint::PredictedFingerprint {
             probabilities: pred_probs,
         };
 

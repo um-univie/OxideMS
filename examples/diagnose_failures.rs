@@ -1,16 +1,16 @@
 //! Deep diagnostic: For each failure, compare the correct vs wrong tree in detail.
 //! Shows exactly where and why the scoring goes wrong.
 
-use oxidems_lib::io::mgf::MgfParser;
-use oxidems_lib::sirius::adduct::Adduct;
-use oxidems_lib::sirius::formula::Formula;
-use oxidems_lib::sirius::generator::FormulaGenerator;
-use oxidems_lib::sirius::rules::ChemicalRules;
-use oxidems_lib::sirius::scoring::FormulaScorer;
-use oxidems_lib::sirius::solver::{FragmentationTreeBuilder, TreeSolverConfig};
-use oxidems_lib::sirius::tree::FragmentationTree;
-use oxidems_lib::spectrum::Peak;
-use oxidems_lib::workflow::MassTolerance;
+use oxidems::io::mgf::MgfParser;
+use oxidems::sirius::adduct::Adduct;
+use oxidems::sirius::formula::Formula;
+use oxidems::sirius::generator::FormulaGenerator;
+use oxidems::sirius::rules::ChemicalRules;
+use oxidems::sirius::scoring::FormulaScorer;
+use oxidems::sirius::solver::{FragmentationTreeBuilder, TreeSolverConfig};
+use oxidems::sirius::tree::FragmentationTree;
+use oxidems::spectrum::Peak;
+use oxidems::workflow::MassTolerance;
 use std::collections::HashMap;
 use std::str::FromStr;
 

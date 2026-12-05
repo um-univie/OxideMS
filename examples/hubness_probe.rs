@@ -21,8 +21,8 @@
 //!
 //! `cargo run --release --example hubness_probe -- [data_dir [annotations.csv [cosine_floor [out.csv]]]]`
 
-use oxidems_lib::clustering::cluster::experiment::SpectralExperiment;
-use oxidems_lib::clustering::k_cluster_ivf::{WINDOWED_EDGES_BLOCK_SIZE, windowed_mass_edges};
+use oxidems::clustering::cluster::experiment::SpectralExperiment;
+use oxidems::clustering::k_cluster_ivf::{WINDOWED_EDGES_BLOCK_SIZE, windowed_mass_edges};
 use rayon::prelude::*;
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader};

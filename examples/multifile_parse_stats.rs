@@ -12,8 +12,8 @@
 //!
 //! Usage:
 //!   multifile_parse_stats <mgf|mzml> <reps> <file1> [file2] [file3] ...
-use oxidems_lib::io::mgf::{MgfParser, MgfParserConfig};
-use oxidems_lib::io::mzml::{MzmlParser, MzmlParserConfig};
+use oxidems::io::mgf::{MgfParser, MgfParserConfig};
+use oxidems::io::mzml::{MzmlParser, MzmlParserConfig};
 use rayon::prelude::*;
 use std::time::Instant;
 

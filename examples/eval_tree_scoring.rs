@@ -16,18 +16,18 @@
 //! The candidate alphabet is CHNOPS+FClBr for every spectrum. `--oracle-alphabet`
 //! restores the old true-formula-derived tiering for reproducing old numbers only.
 
-use oxidems_lib::io::mgf::MgfParser;
-use oxidems_lib::sirius::rules::LossGate;
-use oxidems_lib::sirius::solver::ScoringModel;
-use oxidems_lib::sirius::workflow::{
+use oxidems::io::mgf::MgfParser;
+use oxidems::sirius::rules::LossGate;
+use oxidems::sirius::solver::ScoringModel;
+use oxidems::sirius::workflow::{
     DeisotopeMode, PeakPreprocessing, SiriusClusteringWorkflow, SiriusWorkflowConfig,
 };
-use oxidems_lib::sirius::{
+use oxidems::sirius::{
     Adduct, ChemicalRules, Formula, FormulaGenerator, FragmentationTreeBuilder, SolverKind,
     TreeSolverConfig,
 };
-use oxidems_lib::spectrum::Peak;
-use oxidems_lib::workflow::MassTolerance;
+use oxidems::spectrum::Peak;
+use oxidems::workflow::MassTolerance;
 use rayon::prelude::*;
 use std::fmt::Write as _;
 use std::fs;

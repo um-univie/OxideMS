@@ -20,12 +20,12 @@
 //! E -> F is a solver/objective question; B -> E is a decomposition question;
 //! anything failing B is not ours to fix. Usage mirrors `fragment_precision`.
 
-use oxidems_lib::io::mgf::MgfParser;
-use oxidems_lib::sirius::{
+use oxidems::io::mgf::MgfParser;
+use oxidems::sirius::{
     Adduct, Element, Formula, FragmentationTreeBuilder, SolverKind, TreeSolverConfig,
 };
-use oxidems_lib::spectrum::Peak;
-use oxidems_lib::workflow::MassTolerance;
+use oxidems::spectrum::Peak;
+use oxidems::workflow::MassTolerance;
 use std::str::FromStr;
 
 /// The curator names the ion, our tree names the neutral fragment.

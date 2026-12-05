@@ -12,9 +12,9 @@
 //!
 //! Usage: null_similarity <dataset_dir> <preset> <n_pairs> [fragment_tol_da]
 
-use oxidems_lib::clustering::cluster::experiment::SpectralExperiment;
-use oxidems_lib::clustering::similarities::branching_cosine_sim;
-use oxidems_lib::workflow::{
+use oxidems::clustering::cluster::experiment::SpectralExperiment;
+use oxidems::clustering::similarities::branching_cosine_sim;
+use oxidems::workflow::{
     BinaryIntensity, MassTolerance, RankTransformIntensity, SquareRootTransformIntensity,
 };
 use rand::rngs::StdRng;

@@ -1,10 +1,14 @@
 [package]
-name = "oxidems_lib"
-version = "0.1.1"
+name = "oxidems"
+version = "0.2.0"
 edition = "2024"
 license = "MIT AND LGPL-3.0-or-later"
 description = "Spectral clustering and SIRIUS-style annotation for mass spectrometry"
 repository = "https://github.com/um-univie/OxideMS"
+documentation = "https://docs.rs/oxidems"
+readme = "README.md"
+keywords = ["mass-spectrometry", "proteomics", "metabolomics", "clustering", "mgf"]
+categories = ["science", "parser-implementations"]
 # Only source and license files are published; scratch/, data and experiment
 # outputs stay out of the crate.
 include = [
@@ -114,6 +118,8 @@ opt-level = 3
 name = "oxidems"
 path = "src/bin/oxidems.rs"
 required-features = ["cli"]
+# The library has the same name; its docs are the ones docs.rs should show.
+doc = false
 
 [[bench]]
 name = "wgpu_bench"

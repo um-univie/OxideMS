@@ -9,10 +9,10 @@
 //! Usage: fragment_precision --truth <truth.json> --mgf <eval.mgf>
 //!                           [--tree-size B] [--max-peaks M] [--ppm P]
 
-use oxidems_lib::io::mgf::MgfParser;
-use oxidems_lib::sirius::{Adduct, Element, Formula, FragmentationTreeBuilder, TreeSolverConfig};
-use oxidems_lib::spectrum::Peak;
-use oxidems_lib::workflow::MassTolerance;
+use oxidems::io::mgf::MgfParser;
+use oxidems::sirius::{Adduct, Element, Formula, FragmentationTreeBuilder, TreeSolverConfig};
+use oxidems::spectrum::Peak;
+use oxidems::workflow::MassTolerance;
 use std::collections::HashMap;
 use std::str::FromStr;
 
