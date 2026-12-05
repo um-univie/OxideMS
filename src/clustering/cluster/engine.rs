@@ -201,15 +201,20 @@ pub(crate) enum BatchLinks<'a> {
 
 impl BatchLinks<'_> {
     pub(crate) fn from_edges(n: usize, edges: &[Edge]) -> Self {
-        let mut adj: Vec<Vec<usize>> = vec![Vec::new(); n];
+        let mut degree = vec![0usize; n];
+        for edge in edges {
+            degree[edge.source_id] += 1;
+            degree[edge.target_id] += 1;
+        }
+        let mut adj: Vec<Vec<usize>> = degree.into_iter().map(Vec::with_capacity).collect();
         for edge in edges {
             adj[edge.source_id].push(edge.target_id);
             adj[edge.target_id].push(edge.source_id);
         }
-        for list in adj.iter_mut() {
+        adj.par_iter_mut().with_min_len(256).for_each(|list| {
             list.sort_unstable();
             list.dedup();
-        }
+        });
         BatchLinks::Adjacency(adj)
     }
 
@@ -397,15 +402,24 @@ pub(crate) enum LinkScores<'a> {
 impl LinkScores<'_> {
     /// From an edge list that already passed every edge filter.
     pub(crate) fn from_edges(n: usize, edges: &[Edge]) -> Self {
-        let mut lists: Vec<Vec<(usize, f32)>> = vec![Vec::new(); n];
+        // Exact capacities first (no regrowth), and the per-spectrum sorts in
+        // parallel: on a large batch this runs on the calling thread while
+        // the pool idles.
+        let mut degree = vec![0usize; n];
+        for edge in edges {
+            degree[edge.source_id] += 1;
+            degree[edge.target_id] += 1;
+        }
+        let mut lists: Vec<Vec<(usize, f32)>> =
+            degree.into_iter().map(Vec::with_capacity).collect();
         for edge in edges {
             lists[edge.source_id].push((edge.target_id, edge.score));
             lists[edge.target_id].push((edge.source_id, edge.score));
         }
-        for list in lists.iter_mut() {
+        lists.par_iter_mut().with_min_len(256).for_each(|list| {
             list.sort_unstable_by_key(|&(j, _)| j);
             list.dedup_by_key(|&mut (j, _)| j);
-        }
+        });
         LinkScores::Lists(lists)
     }
 
@@ -440,6 +454,26 @@ impl LinkScores<'_> {
 fn graph_similarities(members: &[usize], links: &BatchLinks, scores: &LinkScores) -> Vec<f32> {
     let k = members.len();
     let mut sim = vec![0.0f32; k * k];
+    // With edge lists, walk each member's list once instead of k^2 binary
+    // searches; the same (first) score per pair either way.
+    if let (LinkScores::Lists(lists), true) = (scores, k > 32) {
+        let local: rustc_hash::FxHashMap<usize, usize> =
+            members.iter().enumerate().map(|(i, &m)| (m, i)).collect();
+        for (a, &m) in members.iter().enumerate() {
+            sim[a * k + a] = 1.0;
+            // Pair (a, b), a < b, takes the score from a's list, as `score`
+            // does below.
+            for &(j, s) in &lists[m] {
+                if let Some(&b) = local.get(&j) {
+                    if a < b {
+                        sim[a * k + b] = s;
+                        sim[b * k + a] = s;
+                    }
+                }
+            }
+        }
+        return sim;
+    }
     for a in 0..k {
         sim[a * k + a] = 1.0;
         for b in (a + 1)..k {
@@ -490,34 +524,55 @@ fn finish_clusters(
     for (cluster, id) in assignments {
         groups[cluster].push(position[&id]);
     }
-    let mut out = Vec::new();
-    let mut next_cluster = 0;
-    for group in groups.iter().filter(|g| g.len() >= 2) {
+    let (links, scores) = graph;
+    // Clusters are independent, so split them in parallel (a large batch
+    // otherwise runs this on one thread), then number them in order.
+    let split = |group: &Vec<usize>| -> Vec<(Vec<usize>, Vec<f32>)> {
         let k = group.len();
-        let (links, scores) = graph;
         let sim = if post.similarity == LinkageSimilarity::Graph && scores.available(links) {
             graph_similarities(group, links, scores)
         } else {
             exact_similarities(group, spectra, post)
         };
-        let parts = match post.complete_linkage {
-            Some(threshold) => complete_linkage_clusters(&sim, k, threshold),
-            None => vec![(0..k).collect()],
-        };
-        for part in parts.into_iter().filter(|p| p.len() >= 2) {
-            let emitted: Vec<(Vec<usize>, Vec<f32>)> = match post.representative_floor {
-                Some(floor) => split_by_representative(&part, &sim, k, floor),
-                None => {
-                    let n = part.len();
-                    vec![(part, vec![f32::NAN; n])]
-                }
-            };
-            for (members, cosines) in emitted {
-                for (&local, cosine) in members.iter().zip(cosines) {
-                    out.push((next_cluster, spectra[group[local]].id, cosine));
-                }
-                next_cluster += 1;
+        match (post.complete_linkage, post.representative_floor) {
+            // Nothing needs the matrix afterwards: let the chain consume it.
+            (Some(threshold), None) => complete_linkage_clusters_owned(sim, k, threshold)
+                .into_iter()
+                .filter(|p| p.len() >= 2)
+                .map(|p| {
+                    let n = p.len();
+                    (p, vec![f32::NAN; n])
+                })
+                .collect(),
+            (linkage, floor) => {
+                let parts = match linkage {
+                    Some(threshold) => complete_linkage_clusters(&sim, k, threshold),
+                    None => vec![(0..k).collect()],
+                };
+                parts
+                    .into_iter()
+                    .filter(|p| p.len() >= 2)
+                    .flat_map(|part| match floor {
+                        Some(floor) => split_by_representative(&part, &sim, k, floor),
+                        None => {
+                            let n = part.len();
+                            vec![(part, vec![f32::NAN; n])]
+                        }
+                    })
+                    .collect()
             }
+        }
+    };
+    let groups: Vec<&Vec<usize>> = groups.iter().filter(|g| g.len() >= 2).collect();
+    let emitted: Vec<Vec<(Vec<usize>, Vec<f32>)>> = groups.par_iter().map(|g| split(g)).collect();
+    let mut out = Vec::new();
+    let mut next_cluster = 0;
+    for (group, parts) in groups.iter().zip(emitted) {
+        for (members, cosines) in parts {
+            for (&local, cosine) in members.iter().zip(cosines) {
+                out.push((next_cluster, spectra[group[local]].id, cosine));
+            }
+            next_cluster += 1;
         }
     }
     (out, next_cluster)
@@ -573,9 +628,14 @@ fn exact_similarities(members: &[usize], spectra: &[MSNSpectrum], post: ClusterP
 /// (a merge is never more similar than the merges below it), so the groups
 /// at `threshold` are exactly those joined by merges reaching it.
 fn complete_linkage_clusters(sim: &[f32], k: usize, threshold: f32) -> Vec<Vec<usize>> {
+    complete_linkage_clusters_owned(sim.to_vec(), k, threshold)
+}
+
+/// [`complete_linkage_clusters`], working in place on `sim`.
+fn complete_linkage_clusters_owned(sim: Vec<f32>, k: usize, threshold: f32) -> Vec<Vec<usize>> {
     // Cluster-to-cluster similarity: the minimum over member pairs. Row `i`
     // stands for the cluster that item `i` was the surviving index of.
-    let mut s = sim.to_vec();
+    let mut s = sim;
     let mut active = vec![true; k];
     let mut remaining = k;
     let mut chain: Vec<usize> = Vec::new();
@@ -3440,6 +3500,44 @@ mod representative_tests {
             clusters_with(graph_post(Some(0.8)), (&links, &scores))[0].len(),
             3
         );
+    }
+
+    #[test]
+    fn graph_similarities_from_lists_match_pairwise_lookup() {
+        use rand::{RngExt, SeedableRng};
+        let mut rng = rand::rngs::StdRng::seed_from_u64(11);
+        for _ in 0..200 {
+            let n = rng.random_range(33..200usize);
+            let mut edges = Vec::new();
+            for i in 0..n {
+                for j in (i + 1)..n {
+                    if rng.random_bool(0.2) {
+                        edges.push(Edge {
+                            source_id: i,
+                            target_id: j,
+                            score: rng.random_range(0.5..1.0f32),
+                        });
+                    }
+                }
+            }
+            let mut members: Vec<usize> = (0..n).filter(|_| rng.random_bool(0.7)).collect();
+            for i in (1..members.len()).rev() {
+                members.swap(i, rng.random_range(0..=i));
+            }
+            let links = BatchLinks::from_edges(n, &edges);
+            let scores = LinkScores::from_edges(n, &edges);
+            let k = members.len();
+            let mut expected = vec![0.0f32; k * k];
+            for a in 0..k {
+                expected[a * k + a] = 1.0;
+                for b in (a + 1)..k {
+                    let s = scores.score(&links, members[a], members[b]);
+                    expected[a * k + b] = s;
+                    expected[b * k + a] = s;
+                }
+            }
+            assert_eq!(graph_similarities(&members, &links, &scores), expected);
+        }
     }
 
     #[test]
