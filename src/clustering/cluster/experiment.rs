@@ -1,5 +1,5 @@
 use super::dbscan::ClusterLabel;
-use super::engine::{ClusterEngine, SpectrumMetadata, fast_dot_product};
+use super::engine::{ClusterEngine, LinkageSimilarity, SpectrumMetadata, fast_dot_product};
 use super::flat_clusters::FlatClusters;
 use super::mz_partition::mz_charge_boundaries;
 use crate::{
@@ -457,17 +457,18 @@ impl SpectralExperiment {
     /// truth (see `ms-cluster-benchmark/doe/README.md` and
     /// `oxidems_lib/publication/main.tex`, "Tuning and Validation of the
     /// Proteomics Preset"):
-    ///   - `epsilon` 0.05: an earlier pass scored the epsilon sweep with a plain
-    ///     `purity * completeness` product and concluded 0.3 was best. That metric
-    ///     is badly misleading near the purity ceiling this domain operates in --
-    ///     e.g. on PXD000561, purity 0.997->0.941 "looks like" a 5.6-point dip, but
-    ///     is actually an ~19x increase in the clustering error rate (1-purity)
-    ///     for only ~1.6x more completeness. Re-scored by completeness/(1-purity)
-    ///     (completeness earned per unit of error, respecting that error rate is
-    ///     the thing with real multiplicative cost) across a fine 9-point sweep
-    ///     (0.01 to 0.3), 0.05 is a clean interior optimum on *all three* real
-    ///     datasets simultaneously -- lower values (0.01-0.03) score worse too, so
-    ///     this isn't a boundary artifact either direction.
+    ///   - complete linkage at `epsilon` 0.3 on the graph similarities
+    ///     ([`LinkageSimilarity::Graph`]): every pair in a cluster reaches cosine
+    ///     0.7. Single linkage chains distinct peptides through weak bridges
+    ///     once epsilon grows, which is why the earlier single-linkage preset
+    ///     had to sit at 0.05; complete linkage removes those bridges, so a
+    ///     larger epsilon finds the weak true links without the mixing. Chosen
+    ///     on PXD000561 and checked on PXD000865, PXD004452 (held out),
+    ///     PXD021518 and PXD023047: 0.3 is the largest epsilon at which purity
+    ///     stays >= 99.7% on all five (99.69-99.85%), at clustering rates of
+    ///     56-82%; at purity >= 99.8% single linkage reaches 15-66%. At
+    ///     purity floors of 99.5% and 99.8% it clusters 8-44 points more spectra than Falcon
+    ///     0.1.3 on the four large sets, with lower pair error.
     ///   - no intensity transform, `top_n_peaks` 50, `min_peaks`/`min_mz_range`
     ///     confirmed to have zero measurable effect on purity or completeness for
     ///     this domain (identical outputs across every tested level) -- kept at the
@@ -493,7 +494,9 @@ impl SpectralExperiment {
 
         let mut engine = ClusterEngine::default();
         engine.set_mz_range(min_mz, max_mz);
-        engine.epsilon = 0.05;
+        engine.epsilon = 0.3;
+        engine.complete_linkage = true;
+        engine.linkage_similarity = LinkageSimilarity::Graph;
 
         Self {
             workflow,
@@ -504,31 +507,24 @@ impl SpectralExperiment {
         }
     }
 
-    /// Metabolomics preset, tuned by a full-factorial DOE (256 runs, mirroring the
-    /// proteomics preset's methodology) against the real, charge-filtered Astral
-    /// dataset scored by the internal MS-RT proxy (`average_weighted_cluster_purity`/
-    /// `calculate_n10_value`), cross-checked against the ALL_GNPS community spectral
-    /// library (InChIKey ground truth). See `oxidems_lib/publication/main.tex`
-    /// ("Tuning and Validation of the Metabolomics Preset") for the full derivation.
-    ///   - `epsilon` 0.5: scored by completeness/(1-purity) (completeness earned per
-    ///     unit of clustering error -- see the proteomics preset's docs for why the
-    ///     naive purity*completeness product is misleading), this score rises
-    ///     monotonically from 0.02 through 0.5 (0.91->2.04) then falls back through
-    ///     1.0 (1.97 at eps=0.7, 1.97 at eps=1.0), making 0.5 the real interior
-    ///     optimum -- notably not the same value as the proteomics preset (0.05),
-    ///     confirming these two domains genuinely need different operating points
-    ///     rather than sharing one.
-    ///   - no intensity transform: on the same real MS-RT ground truth, `none` clearly
-    ///     beats `sqrt` on completeness (0.147 vs. 0.079) at equal purity (~0.91) --
-    ///     the opposite of what the now-invalidated InChIKey-library comparison found,
-    ///     which is exactly why this preset was re-derived against real acquisition
-    ///     data instead.
-    ///   - `min_mz_range` 50 Da: still the dominant completeness lever (100 Da discards
-    ///     far more small-molecule spectra), confirmed again on this new ground truth.
-    ///   - relaxed `min_peaks` 3, no relative-intensity floor, `top_n_peaks` 50: all three
-    ///     confirmed to have negligible-to-zero measurable effect on this domain.
-    ///   - 20 ppm precursor tolerance, 0.05 Da fragment tolerance: both confirmed inert
-    ///     within the tested range, kept for consistency with the proteomics preset.
+    /// Metabolomics preset, selected on the MSV000093526 Astral benchmark
+    /// (DDA_top40, positive mode) against compound-level labels from an
+    /// ALL_GNPS library search, unknown charges kept. Options and epsilon were
+    /// chosen on the 24 water-extract runs and evaluated once on the 24
+    /// methanol-extract runs:
+    ///   - complete linkage at `epsilon` 0.3 (cosine >= 0.7 between every pair
+    ///     in a cluster), on the graph similarities
+    ///     ([`LinkageSimilarity::Graph`]). Methanol: compound purity 99.26%,
+    ///     ion completeness 65.0%, within-run feature purity 87.1%,
+    ///     clustering rate 81.8%; Falcon 0.1.3 at its best setting under the
+    ///     same rule: 99.13%, 39.8%, 86.5%, 13.2%. Exact similarities give
+    ///     99.24%, 66.1%, 86.9%, 81.2% at about three times the wall time.
+    ///     Single linkage reaches a higher ion completeness at the same purity
+    ///     floor only with a much lower feature purity.
+    ///   - preprocessing unchanged from the earlier DOE: `min_mz_range` 50 Da
+    ///     (the dominant completeness lever for small molecules), `min_peaks`
+    ///     3, no relative-intensity floor, `top_n_peaks` 50, no intensity
+    ///     transform, 20 ppm precursor and 0.05 Da fragment tolerance.
     pub fn metabolomics() -> Self {
         let mut workflow = WorkFlowManager::default();
         let min_mz = 50.0;
@@ -542,7 +538,9 @@ impl SpectralExperiment {
         let mut engine = ClusterEngine::default();
         engine.set_mz_range(min_mz, max_mz);
         engine.mz_tolerance = MassTolerance::Ppm(20.0);
-        engine.epsilon = 0.5;
+        engine.epsilon = 0.3;
+        engine.complete_linkage = true;
+        engine.linkage_similarity = LinkageSimilarity::Graph;
 
         Self {
             workflow,

@@ -337,6 +337,96 @@ pub(crate) struct ClusterPost {
     pub tolerance: MassTolerance,
     /// Pairs sharing fewer peaks count as unlinked; see [`SharedPeaks`].
     pub min_shared_peaks: usize,
+    /// Which similarities the steps work on; see [`LinkageSimilarity`].
+    pub similarity: LinkageSimilarity,
+}
+
+/// Which similarities complete linkage and the representative floor use.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LinkageSimilarity {
+    /// Recompute the exact cosine between all members of each cluster, on
+    /// the preprocessed peaks at the fragment tolerance.
+    #[default]
+    Exact,
+    /// Reuse the similarities the neighbour search already computed for the
+    /// DBSCAN graph; pairs that are not edges count as 0. Complete linkage
+    /// cut at the threshold only needs the pairs at or above it (any pair
+    /// below it blocks a merge whatever its value), so with the same
+    /// similarity this gives the same clusters as running complete linkage
+    /// on the whole precursor window, without a second pass. Falls back to
+    /// [`LinkageSimilarity::Exact`] where a path hands over no scores (the
+    /// GPU packed layout).
+    Graph,
+}
+
+/// The similarities the DBSCAN step computed for one batch, for
+/// [`LinkageSimilarity::Graph`]. Indices are positions in the batch.
+pub(crate) enum LinkScores<'a> {
+    /// Row-major `n * n` matrix with the upper triangle populated; a pair
+    /// only counts if the batch's [`BatchLinks`] links it, so the mass window
+    /// and `min_shared_peaks` apply exactly as they did for DBSCAN.
+    Matrix { similarity: &'a [f32], n: usize },
+    /// Per spectrum, its edges as `(neighbour, score)` sorted by neighbour.
+    Lists(Vec<Vec<(usize, f32)>>),
+    /// No scores available; the exact cosine is used instead.
+    Unavailable,
+}
+
+impl LinkScores<'_> {
+    /// From an edge list that already passed every edge filter.
+    pub(crate) fn from_edges(n: usize, edges: &[Edge]) -> Self {
+        let mut lists: Vec<Vec<(usize, f32)>> = vec![Vec::new(); n];
+        for edge in edges {
+            lists[edge.source_id].push((edge.target_id, edge.score));
+            lists[edge.target_id].push((edge.source_id, edge.score));
+        }
+        for list in lists.iter_mut() {
+            list.sort_unstable_by_key(|&(j, _)| j);
+            list.dedup_by_key(|&mut (j, _)| j);
+        }
+        LinkScores::Lists(lists)
+    }
+
+    fn available(&self, links: &BatchLinks) -> bool {
+        match self {
+            Self::Unavailable => false,
+            Self::Matrix { .. } => !matches!(links, BatchLinks::Unavailable),
+            Self::Lists(_) => true,
+        }
+    }
+
+    fn score(&self, links: &BatchLinks, i: usize, j: usize) -> f32 {
+        match self {
+            Self::Matrix { similarity, n } => {
+                if links.linked(i, j) {
+                    let (r, c) = if i <= j { (i, j) } else { (j, i) };
+                    similarity[r * n + c]
+                } else {
+                    0.0
+                }
+            }
+            Self::Lists(lists) => lists[i]
+                .binary_search_by_key(&j, |&(k, _)| k)
+                .map_or(0.0, |p| lists[i][p].1),
+            Self::Unavailable => 0.0,
+        }
+    }
+}
+
+/// Row-major `k * k` graph similarities between `members` (indices into the
+/// batch); see [`LinkageSimilarity::Graph`].
+fn graph_similarities(members: &[usize], links: &BatchLinks, scores: &LinkScores) -> Vec<f32> {
+    let k = members.len();
+    let mut sim = vec![0.0f32; k * k];
+    for a in 0..k {
+        sim[a * k + a] = 1.0;
+        for b in (a + 1)..k {
+            let s = scores.score(links, members[a], members[b]);
+            sim[a * k + b] = s;
+            sim[b * k + a] = s;
+        }
+    }
+    sim
 }
 
 /// Applies [`ClusterPost`] to one batch's clusters.
@@ -344,7 +434,8 @@ pub(crate) struct ClusterPost {
 /// Both steps work on the exact cosine between members, computed on the
 /// preprocessed peaks at the fragment tolerance (not the hashed vectors the
 /// clustering itself used), with pairs failing `min_shared_peaks` treated as
-/// unlinked:
+/// unlinked -- or, with [`LinkageSimilarity::Graph`], on the similarities in
+/// `graph` that the neighbour search already computed:
 ///
 /// 1. With `complete_linkage`, each cluster is split by complete-linkage
 ///    agglomerative clustering cut at that similarity: every pair in a
@@ -360,6 +451,7 @@ fn finish_clusters(
     (assignments, n_clusters): (Vec<(usize, u64)>, usize),
     spectra: &[MSNSpectrum],
     post: Option<ClusterPost>,
+    graph: (&BatchLinks, &LinkScores),
 ) -> (Vec<Assignment>, usize) {
     let Some(post) = post else {
         return (
@@ -377,7 +469,12 @@ fn finish_clusters(
     let mut next_cluster = 0;
     for group in groups.iter().filter(|g| g.len() >= 2) {
         let k = group.len();
-        let sim = exact_similarities(group, spectra, post);
+        let (links, scores) = graph;
+        let sim = if post.similarity == LinkageSimilarity::Graph && scores.available(links) {
+            graph_similarities(group, links, scores)
+        } else {
+            exact_similarities(group, spectra, post)
+        };
         let parts = match post.complete_linkage {
             Some(threshold) => complete_linkage_clusters(&sim, k, threshold),
             None => vec![(0..k).collect()],
@@ -601,9 +698,9 @@ fn is_mass_sorted(spectra: &[MSNSpectrum]) -> bool {
 /// matmul work they came from. It also never allocates the `n * n` f32
 /// matrix; a 27,832-spectrum partition needed 3.1 GB for that alone.
 ///
-/// Returns the labels and the bit matrix's `words_per_vertex`, leaving the
-/// adjacency in `bit_matrix` so the caller can hand it to
-/// [`collect_and_refine`].
+/// Returns the labels, the bit matrix's `words_per_vertex` and the edges
+/// (for [`LinkageSimilarity::Graph`]), leaving the adjacency in `bit_matrix`
+/// so the caller can hand it to [`collect_and_refine`].
 fn windowed_dense_labels(
     spectral_buffer: &[f32],
     hash_size: usize,
@@ -612,14 +709,14 @@ fn windowed_dense_labels(
     epsilon: f32,
     bit_matrix: &mut Vec<usize>,
     shared: Option<&SharedPeaks>,
-) -> (Vec<ClusterLabel>, usize) {
+) -> (Vec<ClusterLabel>, usize, Vec<Edge>) {
     let n_spectra = spectra.len();
     let words_per_vertex = n_spectra.div_ceil(WORDSIZE);
     bit_matrix.clear();
     bit_matrix.resize(n_spectra * words_per_vertex, 0);
 
     let neutral_masses: Vec<f64> = spectra.iter().map(|s| s.get_neutral_mass()).collect();
-    let edges = windowed_mass_edges(
+    let mut edges = windowed_mass_edges(
         spectral_buffer,
         hash_size,
         &neutral_masses,
@@ -629,11 +726,11 @@ fn windowed_dense_labels(
         // No IVF fallback: this path must stay exact.
         usize::MAX,
     );
+    if let Some(s) = shared {
+        edges.retain(|e| s.ok(e.source_id, e.target_id));
+    }
 
-    for edge in edges
-        .iter()
-        .filter(|e| shared.is_none_or(|s| s.ok(e.source_id, e.target_id)))
-    {
+    for edge in &edges {
         bit_matrix[edge.source_id * words_per_vertex..(edge.source_id + 1) * words_per_vertex]
             .set_bit(edge.target_id);
         bit_matrix[edge.target_id * words_per_vertex..(edge.target_id + 1) * words_per_vertex]
@@ -649,6 +746,7 @@ fn windowed_dense_labels(
     (
         dbscan_bitmatrix(bit_matrix, n_spectra, MIN_NEIGHBORS, words_per_vertex),
         words_per_vertex,
+        edges,
     )
 }
 
@@ -1339,6 +1437,8 @@ pub struct ClusterEngine {
     /// so all pairs within a cluster reach it (not just a chain of pairs, as
     /// with DBSCAN alone). See [`finish_clusters`].
     pub complete_linkage: bool,
+    /// Which similarities complete linkage and the representative floor use.
+    pub linkage_similarity: LinkageSimilarity,
     /// Enable/disable GPU offloading.
     pub use_gpu: bool,
     /// Print timing and progress information to stdout.
@@ -1373,6 +1473,7 @@ impl Default for ClusterEngine {
             overlap_measure: OverlapMeasure::default(),
             representative_floor: None,
             complete_linkage: false,
+            linkage_similarity: LinkageSimilarity::Exact,
             use_gpu: false,
             verbose: false,
             fast_batches: Vec::new(),
@@ -1449,6 +1550,7 @@ impl ClusterEngine {
             overlap_measure: self.overlap_measure,
             representative_floor: self.representative_floor,
             complete_linkage: self.complete_linkage,
+            linkage_similarity: self.linkage_similarity,
             use_gpu: false,
             verbose: false,
             fast_batches: Vec::new(),
@@ -1467,7 +1569,15 @@ impl ClusterEngine {
             representative_floor: self.representative_floor,
             tolerance: self.hasher.tolerance,
             min_shared_peaks: self.min_shared_peaks,
+            similarity: self.linkage_similarity,
         })
+    }
+
+    /// Whether this batch's post-processing will read graph scores, so the
+    /// paths only keep them when they are used.
+    fn wants_graph_scores(&self) -> bool {
+        self.linkage_similarity == LinkageSimilarity::Graph
+            && (self.complete_linkage || self.representative_floor.is_some())
     }
 
     /// Updates the hasher m/z range and re-initializes the internal lookup tables.
@@ -1862,6 +1972,8 @@ impl ClusterEngine {
                             |s: &MSNSpectrum| s.get_neutral_mass(),
                             precursor_mz_tolerance,
                         );
+                        let keep_scores = self.wants_graph_scores();
+                        let mut scored: Vec<Edge> = Vec::new();
                         for col in 0..n_spectra {
                             for (idx, row) in symbolic.row_idx_of_col(col).enumerate() {
                                 let (lo, hi) = if row < col { (row, col) } else { (col, row) };
@@ -1877,6 +1989,13 @@ impl ClusterEngine {
                                     bit_matrix_buffer
                                         [col * words_per_vertex..(col + 1) * words_per_vertex]
                                         .set_bit(row);
+                                    if keep_scores && row < col {
+                                        scored.push(Edge {
+                                            source_id: row,
+                                            target_id: col,
+                                            score: sparse_sim.val_of_col(col)[idx],
+                                        });
+                                    }
                                 }
                             }
                         }
@@ -1891,10 +2010,16 @@ impl ClusterEngine {
                             bits: bit_matrix_buffer,
                             words_per_vertex,
                         };
+                        let scores = if keep_scores {
+                            LinkScores::from_edges(n_spectra, &scored)
+                        } else {
+                            LinkScores::Unavailable
+                        };
                         finish_clusters(
                             collect_and_refine(labels, spectra, precursor_mz_tolerance, &links, self.overlap_rule()),
                             spectra,
                             self.cluster_post(spectra),
+                            (&links, &scores),
                         )
                     },
                 )
@@ -1928,9 +2053,10 @@ impl ClusterEngine {
                         // order (the normal case); otherwise the full
                         // matrix, which does not care about ordering.
                         if is_mass_sorted(spectra) {
-                            let (labels, words_per_vertex) =
+                            let keep_scores = self.wants_graph_scores();
+                            let (labels, words_per_vertex, scores) =
                                 if should_use_windowed_dense(spectra, precursor_mz_tolerance) {
-                                    windowed_dense_labels(
+                                    let (labels, words_per_vertex, edges) = windowed_dense_labels(
                                         spectral_buffer,
                                         hash_size,
                                         spectra,
@@ -1938,7 +2064,13 @@ impl ClusterEngine {
                                         1.0 - threshold,
                                         bit_matrix_buffer,
                                         shared.as_ref(),
-                                    )
+                                    );
+                                    let scores = if keep_scores {
+                                        LinkScores::from_edges(n_spectra, &edges)
+                                    } else {
+                                        LinkScores::Unavailable
+                                    };
+                                    (labels, words_per_vertex, scores)
                                 } else {
                                     compute_similarity_matrix(
                                         similarity_matrix_buffer,
@@ -1950,14 +2082,19 @@ impl ClusterEngine {
                                         |s: &MSNSpectrum| s.get_neutral_mass(),
                                         precursor_mz_tolerance,
                                     );
-                                    dense_labels_mass_filtered(
+                                    let (labels, words_per_vertex) = dense_labels_mass_filtered(
                                         similarity_matrix_buffer,
                                         n_spectra,
                                         threshold,
                                         &window_ends,
                                         bit_matrix_buffer,
                                         shared.as_ref(),
-                                    )
+                                    );
+                                    let scores = LinkScores::Matrix {
+                                        similarity: similarity_matrix_buffer.as_slice(),
+                                        n: n_spectra,
+                                    };
+                                    (labels, words_per_vertex, scores)
                                 };
                             let links = BatchLinks::Bits {
                                 bits: bit_matrix_buffer,
@@ -1973,6 +2110,7 @@ impl ClusterEngine {
                                 ),
                                 spectra,
                                 self.cluster_post(spectra),
+                                (&links, &scores),
                             );
                         }
 
@@ -2028,10 +2166,12 @@ impl ClusterEngine {
                             n: n_spectra,
                             min_similarity: threshold,
                         };
+                        let scores = LinkScores::Matrix { similarity: similarity_matrix_buffer, n: n_spectra };
                         finish_clusters(
                             collect_and_refine(labels, spectra, precursor_mz_tolerance, &links, self.overlap_rule()),
                             spectra,
                             self.cluster_post(spectra),
+                            (&links, &scores),
                         )
                     },
                 )
@@ -2063,15 +2203,23 @@ impl ClusterEngine {
         // leaves its similarity matrix in `self.similarity_matrix_buffer`,
         // which is still valid here unless the GPU packed layout was used.
         let mut owned_links: Option<BatchLinks> = None;
+        let mut owned_scores = LinkScores::Unavailable;
+        let keep_scores = self.wants_graph_scores();
         let mut dense_matrix_valid = false;
 
         let dbscan_labels = if n_spectra > self.approximate_threshold {
-            let (labels, links) = self.cluster_approx_graph(spectra, hash_size, epsilon);
+            let (labels, links, edges) = self.cluster_approx_graph(spectra, hash_size, epsilon);
             owned_links = Some(links);
+            if keep_scores {
+                owned_scores = LinkScores::from_edges(n_spectra, &edges);
+            }
             labels
         } else if self.exact {
-            let (labels, links) = self.cluster_exact_sparse(spectra);
+            let (labels, links, edges) = self.cluster_exact_sparse(spectra);
             owned_links = Some(links);
+            if keep_scores {
+                owned_scores = LinkScores::from_edges(n_spectra, &edges);
+            }
             labels
         } else {
             let hasher = &self.hasher;
@@ -2085,9 +2233,10 @@ impl ClusterEngine {
                 });
             if is_mass_sorted(spectra) {
                 let mut bit_matrix = std::mem::take(&mut self.dense_bit_matrix);
-                let (labels, words_per_vertex) = if should_use_windowed_dense(spectra, self.mz_tolerance)
-                {
-                    windowed_dense_labels(
+                let windowed = should_use_windowed_dense(spectra, self.mz_tolerance);
+                let mut window_edges = Vec::new();
+                let (labels, words_per_vertex) = if windowed {
+                    let (labels, words_per_vertex, edges) = windowed_dense_labels(
                         &self.spectral_buffer,
                         hash_size,
                         spectra,
@@ -2095,7 +2244,9 @@ impl ClusterEngine {
                         epsilon,
                         &mut bit_matrix,
                         shared.as_ref(),
-                    )
+                    );
+                    window_edges = edges;
+                    (labels, words_per_vertex)
                 } else {
                     compute_similarity_matrix_parallel(
                         &mut self.similarity_matrix_buffer,
@@ -2120,11 +2271,21 @@ impl ClusterEngine {
                     bits: &bit_matrix,
                     words_per_vertex,
                 };
+                let scores = match (keep_scores, windowed) {
+                    (false, _) => LinkScores::Unavailable,
+                    (true, true) => LinkScores::from_edges(n_spectra, &window_edges),
+                    (true, false) => LinkScores::Matrix {
+                        similarity: &self.similarity_matrix_buffer,
+                        n: n_spectra,
+                    },
+                };
                 let result = finish_clusters(
                     collect_and_refine(labels, spectra, precursor_mz_tolerance, &links, self.overlap_rule()),
                     spectra,
                     self.cluster_post(spectra),
+                    (&links, &scores),
                 );
+                drop(scores);
                 self.dense_bit_matrix = bit_matrix;
                 return result;
             }
@@ -2143,10 +2304,18 @@ impl ClusterEngine {
             },
             None => BatchLinks::Unavailable,
         };
+        let scores = match owned_scores {
+            LinkScores::Unavailable if keep_scores && dense_matrix_valid => LinkScores::Matrix {
+                similarity: &self.similarity_matrix_buffer,
+                n: n_spectra,
+            },
+            other => other,
+        };
         finish_clusters(
             collect_and_refine(dbscan_labels, spectra, precursor_mz_tolerance, &links, self.overlap_rule()),
             spectra,
             self.cluster_post(spectra),
+            (&links, &scores),
         )
     }
 
@@ -2169,7 +2338,7 @@ impl ClusterEngine {
         spectra: &[MSNSpectrum],
         hash_size: usize,
         epsilon: f32,
-    ) -> (Vec<ClusterLabel>, BatchLinks<'static>) {
+    ) -> (Vec<ClusterLabel>, BatchLinks<'static>, Vec<Edge>) {
         let n_spectra = spectra.len();
         let hasher = &self.hasher;
         self.spectral_buffer.resize(n_spectra * hash_size, 0.0);
@@ -2204,6 +2373,7 @@ impl ClusterEngine {
         (
             graph_dbscan(n_spectra, &edges, epsilon, MIN_NEIGHBORS),
             links,
+            edges,
         )
     }
 
@@ -2224,7 +2394,7 @@ impl ClusterEngine {
     fn cluster_exact_sparse(
         &self,
         spectra: &[MSNSpectrum],
-    ) -> (Vec<ClusterLabel>, BatchLinks<'static>) {
+    ) -> (Vec<ClusterLabel>, BatchLinks<'static>, Vec<Edge>) {
         let n_spectra = spectra.len();
         let mz_tolerance = self.hasher.tolerance;
         // Same per-batch threshold the caller applies, so the exact path is
@@ -2311,6 +2481,7 @@ impl ClusterEngine {
         (
             graph_dbscan(n_spectra, &edges, epsilon, MIN_NEIGHBORS),
             links,
+            edges,
         )
     }
 
@@ -2653,7 +2824,7 @@ mod connectivity_tests {
             spectrum(12, 1000.050, 1),
         ];
         let mut bits = Vec::new();
-        let (labels, _) = windowed_dense_labels(
+        let (labels, _, _) = windowed_dense_labels(
             &spectral_buffer,
             hash_size,
             &spectra,
@@ -2682,7 +2853,7 @@ mod connectivity_tests {
             spectrum(12, 1000.002, 1),
         ];
         let mut bits = Vec::new();
-        let (labels, _) = windowed_dense_labels(
+        let (labels, _, _) = windowed_dense_labels(
             &spectral_buffer,
             2,
             &spectra,
@@ -2760,7 +2931,7 @@ mod connectivity_tests {
         let epsilon = 0.1f32;
 
         let mut bits_a = Vec::new();
-        let (windowed, _) = windowed_dense_labels(
+        let (windowed, _, _) = windowed_dense_labels(
             &spectral_buffer,
             hash_size,
             &spectra,
@@ -2960,11 +3131,19 @@ mod representative_tests {
             representative_floor,
             tolerance: MassTolerance::Da(0.05),
             min_shared_peaks: 0,
+            similarity: LinkageSimilarity::Exact,
         }
     }
 
+    const NO_GRAPH: (&BatchLinks, &LinkScores) = (&BatchLinks::Unavailable, &LinkScores::Unavailable);
+
     fn clusters_of(post: ClusterPost) -> Vec<Vec<u64>> {
-        let (assignments, n) = finish_clusters((vec![(0, 10), (0, 11), (0, 12)], 1), &spectra(), Some(post));
+        clusters_with(post, NO_GRAPH)
+    }
+
+    fn clusters_with(post: ClusterPost, graph: (&BatchLinks, &LinkScores)) -> Vec<Vec<u64>> {
+        let (assignments, n) =
+            finish_clusters((vec![(0, 10), (0, 11), (0, 12)], 1), &spectra(), Some(post), graph);
         let mut groups = vec![Vec::new(); n];
         for (cluster, id, _) in assignments {
             groups[cluster].push(id);
@@ -2994,7 +3173,7 @@ mod representative_tests {
 
     #[test]
     fn without_post_processing_assignments_pass_through() {
-        let (assignments, n) = finish_clusters((vec![(0, 10), (0, 11)], 1), &spectra(), None);
+        let (assignments, n) = finish_clusters((vec![(0, 10), (0, 11)], 1), &spectra(), None, NO_GRAPH);
         assert_eq!(n, 1);
         assert_eq!(assignments.iter().map(|a| (a.0, a.1)).collect::<Vec<_>>(), vec![(0, 10), (0, 11)]);
         assert!(assignments.iter().all(|a| a.2.is_nan()));
@@ -3010,6 +3189,57 @@ mod representative_tests {
         assert!(groups[0].contains(&12));
         // At 0.7 all three pairs qualify.
         assert_eq!(clusters_of(post(Some(0.7), None)).iter().map(Vec::len).collect::<Vec<_>>(), vec![3]);
+    }
+
+    fn graph_post(complete_linkage: Option<f32>) -> ClusterPost {
+        ClusterPost { similarity: LinkageSimilarity::Graph, ..post(complete_linkage, None) }
+    }
+
+    #[test]
+    fn graph_linkage_uses_the_edge_scores() {
+        // Edges A-C and B-C at 0.9, A-B absent: a chain, split as with the
+        // exact cosine.
+        let edges = [
+            Edge { source_id: 0, target_id: 2, score: 0.9 },
+            Edge { source_id: 1, target_id: 2, score: 0.9 },
+        ];
+        let links = BatchLinks::from_edges(3, &edges);
+        let scores = LinkScores::from_edges(3, &edges);
+        let groups = clusters_with(graph_post(Some(0.8)), (&links, &scores));
+        assert_eq!(groups.len(), 1);
+        assert_eq!(groups[0].len(), 2);
+        assert!(groups[0].contains(&12));
+        // With A-B present every pair qualifies.
+        let edges = [
+            Edge { source_id: 0, target_id: 2, score: 0.9 },
+            Edge { source_id: 1, target_id: 2, score: 0.9 },
+            Edge { source_id: 0, target_id: 1, score: 0.85 },
+        ];
+        let links = BatchLinks::from_edges(3, &edges);
+        let scores = LinkScores::from_edges(3, &edges);
+        assert_eq!(clusters_with(graph_post(Some(0.8)), (&links, &scores))[0].len(), 3);
+    }
+
+    #[test]
+    fn graph_matrix_scores_only_count_linked_pairs() {
+        // The matrix says A-B = 0.95, but the links (say the mass window or
+        // min_shared_peaks) exclude it, so it must not hold a clique.
+        let n = 3;
+        let mut m = vec![0.0f32; n * n];
+        m[1] = 0.95;
+        m[2] = 0.9;
+        m[n + 2] = 0.9;
+        let links = BatchLinks::from_edges(
+            3,
+            &[Edge { source_id: 0, target_id: 2, score: 0.9 }, Edge { source_id: 1, target_id: 2, score: 0.9 }],
+        );
+        let scores = LinkScores::Matrix { similarity: &m, n };
+        assert_eq!(clusters_with(graph_post(Some(0.8)), (&links, &scores))[0].len(), 2);
+    }
+
+    #[test]
+    fn graph_falls_back_to_exact_without_scores() {
+        assert_eq!(clusters_with(graph_post(Some(0.8)), NO_GRAPH), clusters_of(post(Some(0.8), None)));
     }
 
     /// Naive complete-linkage agglomeration: repeatedly merge the two

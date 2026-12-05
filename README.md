@@ -151,14 +151,14 @@ FilterMZ(101–1500 Da) → RemovePrecursor(±1.5 Da) → FilterIntensityRelativ
 ```
 
 **`SpectralExperiment::proteomics()`**
-Raises the minimum m/z to 200 Da to exclude low-mass immonium-ion noise common in peptide fragmentation, and removes common laboratory contaminants. Tuned by a DOE study against three real proteomics datasets with MS-GF+ ground truth; `epsilon = 0.05`.
+Raises the minimum m/z to 200 Da to exclude low-mass immonium-ion noise common in peptide fragmentation, and removes common laboratory contaminants. Clusters by complete linkage on the graph similarities at `epsilon = 0.3` (every pair in a cluster reaches cosine 0.7), selected against MS-GF+ ground truth on PXD000561 and checked on four further datasets (purity 99.69–99.85%).
 ```
 FilterMZ(200–1500 Da) → RemovePrecursor(±1.5 Da) → RemoveCommonContaminants(20 ppm)
 → FilterIntensityRelative(1%) → KeepTopNPeaks(50) → MinNumberOfPeaks(5) → MinMZRangeFilter(250 Da)
 ```
 
 **`SpectralExperiment::metabolomics()`**
-Lowers the minimum m/z to 50 Da to retain small metabolite fragment ions and relaxes the peak-count/m-z-range floors. Tuned by a DOE study against real MS-RT-proxy-scored acquisition data; no intensity transform (an earlier square-root transform was dropped after re-validation against real data showed it hurt completeness); `epsilon = 0.5`.
+Lowers the minimum m/z to 50 Da to retain small metabolite fragment ions and relaxes the peak-count/m-z-range floors. Tuned by a DOE study against real MS-RT-proxy-scored acquisition data; no intensity transform (an earlier square-root transform was dropped after re-validation against real data showed it hurt completeness). Clusters by complete linkage on the graph similarities at `epsilon = 0.3`, selected on the water half of the MSV000093526 Astral benchmark against library-search compound labels and evaluated on the methanol half.
 ```
 FilterMZ(50–1500 Da) → RemovePrecursor(±1.5 Da)
 → KeepTopNPeaks(50) → MinNumberOfPeaks(3) → MinMZRangeFilter(50 Da)
