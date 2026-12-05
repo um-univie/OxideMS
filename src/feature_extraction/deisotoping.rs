@@ -112,10 +112,19 @@ impl<'a> FeatureDeisotoper<'a> {
                             continue;
                         }
                         let cand = &sorted_peaks[cand_idx];
-                        if self.config.isotope_tolerance.is_within(current_expected_mz, cand.mean_mz) {
+                        if self
+                            .config
+                            .isotope_tolerance
+                            .is_within(current_expected_mz, cand.mean_mz)
+                        {
                             let mz_err = (cand.mean_mz - current_expected_mz).abs();
                             // Check elution shape correlation
-                            let corr = pearson_correlation(&m0.peak_rts, &m0.peak_intensities, &cand.peak_rts, &cand.peak_intensities);
+                            let corr = pearson_correlation(
+                                &m0.peak_rts,
+                                &m0.peak_intensities,
+                                &cand.peak_rts,
+                                &cand.peak_intensities,
+                            );
                             if corr >= self.config.min_peak_correlation && mz_err < min_mz_err {
                                 min_mz_err = mz_err;
                                 best_sat = Some((cand_idx, corr));
@@ -146,25 +155,29 @@ impl<'a> FeatureDeisotoper<'a> {
                             let expected_c = (mass / 22.0).clamp(1.0, 150.0);
                             let expected_ratio = expected_c as f32 * 0.0108;
                             // Generous bounds for metabolomics heteroatoms
-                            obs_ratio >= expected_ratio * 0.1 && obs_ratio <= expected_ratio * 2.5 + 0.2
+                            obs_ratio >= expected_ratio * 0.1
+                                && obs_ratio <= expected_ratio * 2.5 + 0.2
                         }
                         IsotopeModel::Averagine => {
                             let mass = m0.mean_mz * z as f64;
                             let expected_c = (mass / 111.1 * 4.9384).clamp(1.0, 500.0);
                             let expected_ratio = expected_c as f32 * 0.0108;
-                            obs_ratio >= expected_ratio * 0.2 && obs_ratio <= expected_ratio * 2.0 + 0.1
+                            obs_ratio >= expected_ratio * 0.2
+                                && obs_ratio <= expected_ratio * 2.0 + 0.1
                         }
                         IsotopeModel::Lipid => {
                             let mass = m0.mean_mz * z as f64;
                             let expected_c = (mass / 16.0).clamp(10.0, 120.0);
                             let expected_ratio = expected_c as f32 * 0.0108;
-                            obs_ratio >= expected_ratio * 0.3 && obs_ratio <= expected_ratio * 2.2 + 0.1
+                            obs_ratio >= expected_ratio * 0.3
+                                && obs_ratio <= expected_ratio * 2.2 + 0.1
                         }
                         IsotopeModel::Permissive => true,
                     };
 
                     if is_valid {
-                        let avg_corr: f32 = matched_satellites.iter().map(|s| s.2).sum::<f32>() / matched_satellites.len() as f32;
+                        let avg_corr: f32 = matched_satellites.iter().map(|s| s.2).sum::<f32>()
+                            / matched_satellites.len() as f32;
                         let score = avg_corr + matched_satellites.len() as f32;
 
                         if score > best_score {

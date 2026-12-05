@@ -12,7 +12,9 @@ pub const SPECTRAL_FILE_EXTENSIONS: &[&str] = &["mgf", "mzml"];
 /// Whether `path` ends with one of [`SPECTRAL_FILE_EXTENSIONS`].
 pub fn is_spectral_file(path: &str) -> bool {
     path.rsplit_once('.').is_some_and(|(_, ext)| {
-        SPECTRAL_FILE_EXTENSIONS.iter().any(|known| ext.eq_ignore_ascii_case(known))
+        SPECTRAL_FILE_EXTENSIONS
+            .iter()
+            .any(|known| ext.eq_ignore_ascii_case(known))
     })
 }
 
@@ -21,7 +23,9 @@ pub fn is_spectral_file(path: &str) -> bool {
 /// parallelism; pass `false` when the caller already parallelizes across
 /// files.
 pub fn read_spectra(path: &str, parallel: bool) -> io::Result<Vec<MassSpectralRecord>> {
-    let extension = path.rsplit_once('.').map(|(_, ext)| ext.to_ascii_lowercase());
+    let extension = path
+        .rsplit_once('.')
+        .map(|(_, ext)| ext.to_ascii_lowercase());
     match extension.as_deref() {
         Some("mzml") => {
             let mut config = mzml::MzmlParserConfig::default();
@@ -50,6 +54,10 @@ mod tests {
 
     #[test]
     fn other_extensions_are_read_as_mgf() {
-        assert!(!read_spectra("test_files/test2.mgf", false).unwrap().is_empty());
+        assert!(
+            !read_spectra("test_files/test2.mgf", false)
+                .unwrap()
+                .is_empty()
+        );
     }
 }

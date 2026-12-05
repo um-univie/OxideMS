@@ -359,8 +359,7 @@ impl FingerprintSearcher {
                         Self::continuous_tanimoto_similarity(predicted, &candidate.fingerprint)
                     }
                 };
-                let tanimoto =
-                    Self::tanimoto_similarity(predicted, &candidate.fingerprint, 0.5);
+                let tanimoto = Self::tanimoto_similarity(predicted, &candidate.fingerprint, 0.5);
                 ScoredStructure {
                     candidate,
                     score,
@@ -393,8 +392,8 @@ impl FingerprintSearcher {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use super::super::predictor::FingerprintResNet;
+    use super::*;
 
     fn make_test_dictionary() -> FingerprintDictionary {
         let mut dict = FingerprintDictionary::new();
@@ -458,7 +457,9 @@ mod tests {
         probs[1] = 0.95;
         probs[2] = 0.95;
 
-        let predicted = PredictedFingerprint { probabilities: probs };
+        let predicted = PredictedFingerprint {
+            probabilities: probs,
+        };
 
         // Candidate A: matches prediction well
         let mut fp_a = BinaryFingerprint::zeros();
@@ -489,7 +490,10 @@ mod tests {
 
         let results = searcher.search(&predicted, candidates, 0);
         assert_eq!(results.len(), 2);
-        assert_eq!(results[0].candidate.id, "A", "Better match should rank first");
+        assert_eq!(
+            results[0].candidate.id, "A",
+            "Better match should rank first"
+        );
         assert_eq!(results[0].rank, 1);
         assert_eq!(results[1].candidate.id, "B");
         assert_eq!(results[1].rank, 2);
@@ -510,7 +514,9 @@ mod tests {
             bits[i] = true;
         }
 
-        let predicted = PredictedFingerprint { probabilities: probs };
+        let predicted = PredictedFingerprint {
+            probabilities: probs,
+        };
         let candidate = BinaryFingerprint::from_bits(bits);
 
         // Reference: the scoring formula as written in the module documentation.
@@ -542,10 +548,16 @@ mod tests {
         let searcher = FingerprintSearcher::for_predictor(&predictor);
         let dict = searcher.dictionary();
 
-        assert!(dict.priors.iter().all(|&p| p == 0.25), "priors were not installed");
+        assert!(
+            dict.priors.iter().all(|&p| p == 0.25),
+            "priors were not installed"
+        );
         // Reliability weighting lost 27 points of top-1 accuracy in benchmarking, so the
         // model's weights must not reach the scorer even when it records them.
-        assert!(dict.weights.iter().all(|&w| w == 1.0), "weights must stay uniform");
+        assert!(
+            dict.weights.iter().all(|&w| w == 1.0),
+            "weights must stay uniform"
+        );
     }
 
     #[test]
@@ -572,7 +584,10 @@ mod tests {
 
         let a = searcher.prepare(&predicted).score(&only_bit_0);
         let b = searcher.prepare(&predicted).score(&bit_0_plus_noise);
-        assert!((a - b).abs() < 1e-12, "zero-weight bits still moved the score");
+        assert!(
+            (a - b).abs() < 1e-12,
+            "zero-weight bits still moved the score"
+        );
 
         // And the surviving bit still contributes: p̂ = 0.9 against a 0.5 prior.
         let reference = (0.9f64 / 0.5).ln();
@@ -607,9 +622,8 @@ mod tests {
 
         // Under normalization the per-bit contribution of an average bit is zero, so
         // adding more equally-average bits cannot move the score.
-        let normalized_gap = (table.score_size_normalized(&few)
-            - table.score_size_normalized(&many))
-        .abs();
+        let normalized_gap =
+            (table.score_size_normalized(&few) - table.score_size_normalized(&many)).abs();
         let plain_gap = (table.score(&few) - table.score(&many)).abs();
         assert!(
             normalized_gap < plain_gap * 0.05,
@@ -629,14 +643,14 @@ mod tests {
         for i in 0..40 {
             probs[i] = 0.9;
         }
-        let predicted = PredictedFingerprint { probabilities: probs };
+        let predicted = PredictedFingerprint {
+            probabilities: probs,
+        };
 
-        let full = BinaryFingerprint::from_bits(
-            (0..TOTAL_BITS).map(|i| i < 40).collect::<Vec<bool>>(),
-        );
-        let sparse = BinaryFingerprint::from_bits(
-            (0..TOTAL_BITS).map(|i| i < 3).collect::<Vec<bool>>(),
-        );
+        let full =
+            BinaryFingerprint::from_bits((0..TOTAL_BITS).map(|i| i < 40).collect::<Vec<bool>>());
+        let sparse =
+            BinaryFingerprint::from_bits((0..TOTAL_BITS).map(|i| i < 3).collect::<Vec<bool>>());
 
         let candidates = |ids: [&BinaryFingerprint; 2]| {
             ids.iter()

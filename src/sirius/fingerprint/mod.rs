@@ -77,21 +77,21 @@ pub mod predictor;
 pub mod search;
 pub mod training;
 
-pub use dataset::{assign_split, spectrum_key, structure_key, DatasetManifest, Split, SplitRatios};
+pub use dataset::{DatasetManifest, Split, SplitRatios, assign_split, spectrum_key, structure_key};
 pub use db::{DatabaseScope, DatabaseStructure, SampleContext, StructureDatabase};
 pub use dictionary::{
-    morgan_identifiers, BinaryFingerprint, FingerprintBitInfo,
-    FingerprintDictionary, FingerprintType, MorganVocabulary, MACCS_BITS, MORGAN_BITS,
-    MORGAN_OVERFLOW_SLOTS, MORGAN_VOCAB_SLOTS, TOTAL_BITS,
+    BinaryFingerprint, FingerprintBitInfo, FingerprintDictionary, FingerprintType, MACCS_BITS,
+    MORGAN_BITS, MORGAN_OVERFLOW_SLOTS, MORGAN_VOCAB_SLOTS, MorganVocabulary, TOTAL_BITS,
+    morgan_identifiers,
 };
-pub use features::{TreeFeatureExtractor, TreeFeatures, TOTAL_FEATURES, tree_graph};
+pub use features::{TOTAL_FEATURES, TreeFeatureExtractor, TreeFeatures, tree_graph};
 pub use predictor::{
-    apply_platt, FingerprintPredictor, FingerprintResNet, PredictedFingerprint, ResBlock,
+    FingerprintPredictor, FingerprintResNet, PredictedFingerprint, ResBlock, apply_platt,
 };
 pub use search::{
     CandidateScore, FingerprintSearcher, ModPlattTable, ScoredStructure, StructureCandidate,
 };
 pub use training::{
-    generate_training_sample, train, train_resnet,
-    train_resnet_with_val_set, train_with_val_set, TrainingConfig, TrainingHistory, TrainingSample,
+    TrainingConfig, TrainingHistory, TrainingSample, generate_training_sample, train, train_resnet,
+    train_resnet_with_val_set, train_with_val_set,
 };

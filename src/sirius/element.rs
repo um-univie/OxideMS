@@ -115,18 +115,18 @@ pub const ALL_ELEMENTS: [Element; NUM_ELEMENTS] = [
 /// Note: H is at index 0 because the Round-Robin DP table requires
 /// the lightest element to be at index 0.
 pub const ELEMENT_MASSES: [f64; NUM_ELEMENTS] = [
-    MONOISOTOPIC_MASSES[Element::H.atomic_number()],  // H (Z=1)
-    MONOISOTOPIC_MASSES[Element::C.atomic_number()],  // C (Z=6)
-    MONOISOTOPIC_MASSES[Element::N.atomic_number()],  // N (Z=7)
-    MONOISOTOPIC_MASSES[Element::O.atomic_number()],  // O (Z=8)
-    MONOISOTOPIC_MASSES[Element::P.atomic_number()],  // P (Z=15)
-    MONOISOTOPIC_MASSES[Element::S.atomic_number()],  // S (Z=16)
-    MONOISOTOPIC_MASSES[Element::F.atomic_number()],  // F (Z=9)
+    MONOISOTOPIC_MASSES[Element::H.atomic_number()], // H (Z=1)
+    MONOISOTOPIC_MASSES[Element::C.atomic_number()], // C (Z=6)
+    MONOISOTOPIC_MASSES[Element::N.atomic_number()], // N (Z=7)
+    MONOISOTOPIC_MASSES[Element::O.atomic_number()], // O (Z=8)
+    MONOISOTOPIC_MASSES[Element::P.atomic_number()], // P (Z=15)
+    MONOISOTOPIC_MASSES[Element::S.atomic_number()], // S (Z=16)
+    MONOISOTOPIC_MASSES[Element::F.atomic_number()], // F (Z=9)
     MONOISOTOPIC_MASSES[Element::Cl.atomic_number()], // Cl (Z=17)
     MONOISOTOPIC_MASSES[Element::Br.atomic_number()], // Br (Z=35)
-    MONOISOTOPIC_MASSES[Element::I.atomic_number()],  // I (Z=53)
+    MONOISOTOPIC_MASSES[Element::I.atomic_number()], // I (Z=53)
     MONOISOTOPIC_MASSES[Element::Si.atomic_number()], // Si (Z=14)
-    MONOISOTOPIC_MASSES[Element::B.atomic_number()],  // B (Z=5)
+    MONOISOTOPIC_MASSES[Element::B.atomic_number()], // B (Z=5)
 ];
 
 /// Standard nominal valences for Senior's rules and DBE calculation.

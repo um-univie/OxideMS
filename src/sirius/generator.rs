@@ -1,5 +1,5 @@
 use super::element::{
-    Element, ALL_ELEMENTS, ELEMENT_MASSES, ELEMENT_VALENCES, NUM_ELEMENTS, get_element_index,
+    ALL_ELEMENTS, ELEMENT_MASSES, ELEMENT_VALENCES, Element, NUM_ELEMENTS, get_element_index,
 };
 use super::formula::Formula;
 use super::rules::ChemicalRules;
@@ -174,8 +174,8 @@ impl<const N: usize> FormulaGenerator<N> {
             MassTolerance::Ppm(ppm) => target_mass * (ppm / PPM_FACTOR),
         };
 
-        let min_integer_mass =
-            (((target_mass - max_error_da) * SCALE_FACTOR).floor() as usize).saturating_sub(self.integer_padding);
+        let min_integer_mass = (((target_mass - max_error_da) * SCALE_FACTOR).floor() as usize)
+            .saturating_sub(self.integer_padding);
         let max_integer_mass =
             ((target_mass + max_error_da) * SCALE_FACTOR).ceil() as usize + self.integer_padding;
 
@@ -259,8 +259,8 @@ impl<const N: usize> FormulaGenerator<N> {
             bounds_array[i] = max_bounds.get(el);
         }
 
-        let min_integer_mass =
-            (((target_mass - max_error_da) * SCALE_FACTOR).floor() as usize).saturating_sub(self.integer_padding);
+        let min_integer_mass = (((target_mass - max_error_da) * SCALE_FACTOR).floor() as usize)
+            .saturating_sub(self.integer_padding);
         let max_integer_mass =
             ((target_mass + max_error_da) * SCALE_FACTOR).ceil() as usize + self.integer_padding;
 
@@ -336,13 +336,7 @@ impl<const N: usize> FormulaGenerator<N> {
 
         // Branch 1: Skip current element i
         if self.dp_tables[i - 1][m % self.scaled_weights[0]] <= m {
-            self.branch_and_bound(
-                i - 1,
-                m,
-                current,
-                results,
-                bounds,
-            );
+            self.branch_and_bound(i - 1, m, current, results, bounds);
         }
 
         // Branch 2: Take current element i (if within upper bound)
@@ -357,13 +351,7 @@ impl<const N: usize> FormulaGenerator<N> {
             let next_m = m - weight_i;
             if self.dp_tables[i][next_m % self.scaled_weights[0]] <= next_m {
                 current[i] += 1;
-                self.branch_and_bound(
-                    i,
-                    next_m,
-                    current,
-                    results,
-                    bounds,
-                );
+                self.branch_and_bound(i, next_m, current, results, bounds);
                 current[i] -= 1;
             }
         }

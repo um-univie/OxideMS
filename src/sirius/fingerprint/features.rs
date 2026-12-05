@@ -49,7 +49,7 @@ pub const TOTAL_FEATURES: usize =
 // ── Hash seeds (distinct per category to avoid cross-category collisions) ───
 
 const SEED_FRAGMENT: u32 = 0x4652_4147; // "FRAG"
-const SEED_LOSS: u32 = 0x4C4F_5353;     // "LOSS"
+const SEED_LOSS: u32 = 0x4C4F_5353; // "LOSS"
 const SEED_ROOT_LOSS: u32 = 0x524F_4F54; // "ROOT"
 
 // ── Feature vector offsets ──────────────────────────────────────────────────
@@ -74,29 +74,143 @@ pub const DEDICATED_LOSSES: usize = 64;
 pub const DEDICATED_ROOT_LOSSES: usize = 64;
 
 const COMMON_LOSS_STRINGS: &[&str] = &[
-    "H2O", "CO", "CO2", "NH3", "H2S", "HCN", "C2H4", "CH2O", "CH4O", "CH4",
-    "C2H2", "H3PO4", "HPO3", "C2H4O2", "C3H6", "C4H8", "C2H4O", "C3H6O", "CH2O2", "SO2",
-    "SO3", "N2", "C6H6", "C6H6O", "C7H6O2", "C6H10O5", "C5H8O4", "C2H7N", "CH5N", "HNCO",
-    "C2H2O", "H2", "CH2", "C3H4", "C4H6", "C5H8", "C2H3O", "C2H5", "CH3", "C3H7",
-    "C4H9", "HCl", "HBr", "HF", "C2H3N", "C3H5NO", "C4H7NO", "CH3S", "C2H6S", "C3H8S",
-    "C3H6O2", "C4H8O2", "C5H10O2", "C6H12O2", "C6H12O6", "C5H10O5", "C7H8", "C8H8", "C8H10", "C9H10",
-    "C2H6", "C3H8", "C4H10", "C5H12",
+    "H2O", "CO", "CO2", "NH3", "H2S", "HCN", "C2H4", "CH2O", "CH4O", "CH4", "C2H2", "H3PO4",
+    "HPO3", "C2H4O2", "C3H6", "C4H8", "C2H4O", "C3H6O", "CH2O2", "SO2", "SO3", "N2", "C6H6",
+    "C6H6O", "C7H6O2", "C6H10O5", "C5H8O4", "C2H7N", "CH5N", "HNCO", "C2H2O", "H2", "CH2", "C3H4",
+    "C4H6", "C5H8", "C2H3O", "C2H5", "CH3", "C3H7", "C4H9", "HCl", "HBr", "HF", "C2H3N", "C3H5NO",
+    "C4H7NO", "CH3S", "C2H6S", "C3H8S", "C3H6O2", "C4H8O2", "C5H10O2", "C6H12O2", "C6H12O6",
+    "C5H10O5", "C7H8", "C8H8", "C8H10", "C9H10", "C2H6", "C3H8", "C4H10", "C5H12",
 ];
 
 const COMMON_FRAGMENT_STRINGS: &[&str] = &[
-    "C6H5", "C6H6", "C6H7", "C7H7", "C7H8", "C7H9", "C8H9", "C8H10", "C8H11", "C9H11",
-    "C6H5O", "C6H6O", "C7H5O", "C7H6O", "C7H7O", "C7H5O2", "C7H7O2", "C8H7O2", "C8H9O2", "C9H9O3",
-    "CH3", "C2H5", "C3H3", "C3H5", "C3H7", "C4H7", "C4H9", "C5H7", "C5H9", "C5H11",
-    "C6H9", "C6H11", "C6H13", "C7H13", "C7H15", "C8H15", "C8H17", "C9H17", "C9H19", "C10H21",
-    "CHO", "CH3O", "C2H3O", "C2H5O", "C3H5O", "C3H7O", "C4H7O", "C4H9O", "C5H9O", "C5H11O",
-    "CH2N", "CH4N", "C2H4N", "C2H6N", "C3H6N", "C3H8N", "C4H8N", "C4H10N", "C5H10N", "C5H12N",
-    "C6H12N", "C6H14N", "C7H14N", "C7H16N", "C8H16N", "C8H18N", "C9H18N", "C9H20N", "C4H6N", "C5H8N",
-    "C2H4NO", "C3H6NO", "C4H8NO", "C5H10NO", "C4H10NO", "C5H12NO", "C8H10N", "C9H12N", "C8H10NO", "C9H12NO",
-    "C9H10NO2", "C9H12NO2", "C9H10NO3", "C9H12NO3", "C11H11N2", "C11H13N2", "C6H8N3", "C5H8NO2", "C5H10NO2", "C6H12NO2",
-    "C5H5N", "C5H6N", "C6H7N", "C7H9N", "C8H11N", "C9H7N", "C9H8N", "C8H7N", "C8H8N", "C3H4N2",
-    "C4H4O", "C4H5O", "C5H5O", "C5H7O", "C4H4S", "C4H5S", "C5H5S", "C5H7S", "C3H3S", "C3H5S",
-    "C5H5N5", "C5H6N5", "C4H5N3O", "C5H5N5O", "C5H6N2O2", "C4H4N2O2", "C5H8NO3", "C5H9O4", "C6H11O5", "C6H9O4",
-    "H2PO4", "H4PO4", "C2H6PO4", "C3H8PO4", "C2H7NO4P", "C5H15NO4P", "HSO4", "H3SO4",
+    "C6H5",
+    "C6H6",
+    "C6H7",
+    "C7H7",
+    "C7H8",
+    "C7H9",
+    "C8H9",
+    "C8H10",
+    "C8H11",
+    "C9H11",
+    "C6H5O",
+    "C6H6O",
+    "C7H5O",
+    "C7H6O",
+    "C7H7O",
+    "C7H5O2",
+    "C7H7O2",
+    "C8H7O2",
+    "C8H9O2",
+    "C9H9O3",
+    "CH3",
+    "C2H5",
+    "C3H3",
+    "C3H5",
+    "C3H7",
+    "C4H7",
+    "C4H9",
+    "C5H7",
+    "C5H9",
+    "C5H11",
+    "C6H9",
+    "C6H11",
+    "C6H13",
+    "C7H13",
+    "C7H15",
+    "C8H15",
+    "C8H17",
+    "C9H17",
+    "C9H19",
+    "C10H21",
+    "CHO",
+    "CH3O",
+    "C2H3O",
+    "C2H5O",
+    "C3H5O",
+    "C3H7O",
+    "C4H7O",
+    "C4H9O",
+    "C5H9O",
+    "C5H11O",
+    "CH2N",
+    "CH4N",
+    "C2H4N",
+    "C2H6N",
+    "C3H6N",
+    "C3H8N",
+    "C4H8N",
+    "C4H10N",
+    "C5H10N",
+    "C5H12N",
+    "C6H12N",
+    "C6H14N",
+    "C7H14N",
+    "C7H16N",
+    "C8H16N",
+    "C8H18N",
+    "C9H18N",
+    "C9H20N",
+    "C4H6N",
+    "C5H8N",
+    "C2H4NO",
+    "C3H6NO",
+    "C4H8NO",
+    "C5H10NO",
+    "C4H10NO",
+    "C5H12NO",
+    "C8H10N",
+    "C9H12N",
+    "C8H10NO",
+    "C9H12NO",
+    "C9H10NO2",
+    "C9H12NO2",
+    "C9H10NO3",
+    "C9H12NO3",
+    "C11H11N2",
+    "C11H13N2",
+    "C6H8N3",
+    "C5H8NO2",
+    "C5H10NO2",
+    "C6H12NO2",
+    "C5H5N",
+    "C5H6N",
+    "C6H7N",
+    "C7H9N",
+    "C8H11N",
+    "C9H7N",
+    "C9H8N",
+    "C8H7N",
+    "C8H8N",
+    "C3H4N2",
+    "C4H4O",
+    "C4H5O",
+    "C5H5O",
+    "C5H7O",
+    "C4H4S",
+    "C4H5S",
+    "C5H5S",
+    "C5H7S",
+    "C3H3S",
+    "C3H5S",
+    "C5H5N5",
+    "C5H6N5",
+    "C4H5N3O",
+    "C5H5N5O",
+    "C5H6N2O2",
+    "C4H4N2O2",
+    "C5H8NO3",
+    "C5H9O4",
+    "C6H11O5",
+    "C6H9O4",
+    "H2PO4",
+    "H4PO4",
+    "C2H6PO4",
+    "C3H8PO4",
+    "C2H7NO4P",
+    "C5H15NO4P",
+    "HSO4",
+    "H3SO4",
 ];
 
 // ── Public types ────────────────────────────────────────────────────────────
@@ -335,9 +449,9 @@ fn compute_tree_statistics(tree: &FragmentationTree) -> [f32; TREE_STATS] {
 
     [
         // Mass features [0..3]
-        (exact_mass / 1000.0) as f32,                       // Scaled exact mass
-        (exact_mass - exact_mass.round()) as f32,           // Mass defect
-        root.dbe() as f32 / 20.0,                           // Scaled DBE
+        (exact_mass / 1000.0) as f32,             // Scaled exact mass
+        (exact_mass - exact_mass.round()) as f32, // Mass defect
+        root.dbe() as f32 / 20.0,                 // Scaled DBE
         // Element ratios [3..14]
         h_over_c,
         n_over_c,
@@ -351,11 +465,11 @@ fn compute_tree_statistics(tree: &FragmentationTree) -> [f32; TREE_STATS] {
         si_over_c,
         b_over_c,
         // Tree topology [14..17]
-        tree_depth / 10.0,                                  // Scaled depth
-        num_nodes as f32 / 50.0,                            // Scaled node count
-        num_edges as f32 / 50.0,                            // Scaled edge count
+        tree_depth / 10.0,       // Scaled depth
+        num_nodes as f32 / 50.0, // Scaled node count
+        num_edges as f32 / 50.0, // Scaled edge count
         // Explained spectral content [17..19]
-        tree.explained_intensity,                           // Fraction explained
+        tree.explained_intensity, // Fraction explained
         tree.explained_peaks as f32 / tree.total_peaks.max(1) as f32, // Peak ratio
         // Edge score statistics [19..22]
         mean_edge / 10.0,
@@ -485,10 +599,22 @@ mod tests {
         let root_bin = &features.features[OFF_ROOT_BIN..OFF_ROOT_BIN + ROOT_LOSS_BUCKETS];
         let stats = &features.features[OFF_STATS..OFF_STATS + TREE_STATS];
 
-        assert!(frag_bin.iter().any(|&v| v > 0.0), "Fragment binary features should be nonzero");
-        assert!(loss_bin.iter().any(|&v| v > 0.0), "Loss binary features should be nonzero");
-        assert!(root_bin.iter().any(|&v| v > 0.0), "Root loss binary features should be nonzero");
-        assert!(stats.iter().any(|&v| v > 0.0), "Tree statistics should be nonzero");
+        assert!(
+            frag_bin.iter().any(|&v| v > 0.0),
+            "Fragment binary features should be nonzero"
+        );
+        assert!(
+            loss_bin.iter().any(|&v| v > 0.0),
+            "Loss binary features should be nonzero"
+        );
+        assert!(
+            root_bin.iter().any(|&v| v > 0.0),
+            "Root loss binary features should be nonzero"
+        );
+        assert!(
+            stats.iter().any(|&v| v > 0.0),
+            "Tree statistics should be nonzero"
+        );
     }
 
     #[test]
@@ -497,7 +623,10 @@ mod tests {
         let extractor = TreeFeatureExtractor::new();
         let f1 = extractor.extract(&tree);
         let f2 = extractor.extract(&tree);
-        assert_eq!(f1.features, f2.features, "Feature extraction must be deterministic");
+        assert_eq!(
+            f1.features, f2.features,
+            "Feature extraction must be deterministic"
+        );
     }
 }
 

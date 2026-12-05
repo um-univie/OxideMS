@@ -22,11 +22,8 @@ pub fn ensure_fonts_registered() {
             plotters::style::FontStyle::Normal,
             FONT_DATA,
         );
-        let _ = plotters::style::register_font(
-            "serif",
-            plotters::style::FontStyle::Normal,
-            FONT_DATA,
-        );
+        let _ =
+            plotters::style::register_font("serif", plotters::style::FontStyle::Normal, FONT_DATA);
         let _ = plotters::style::register_font(
             "monospace",
             plotters::style::FontStyle::Normal,
@@ -1400,11 +1397,9 @@ impl<'a> ClusterQualityAnalyzer<'a> {
                 .label_style(Self::TICK_FONT)
                 .draw()?;
 
-            chart.draw_series(
-                self.data
-                    .iter()
-                    .map(|m| Circle::new((m.size as u64, m.avg_cohesion), 3, BLUE.mix(0.4).filled())),
-            )?;
+            chart.draw_series(self.data.iter().map(|m| {
+                Circle::new((m.size as u64, m.avg_cohesion), 3, BLUE.mix(0.4).filled())
+            }))?;
         }
 
         root.present()?;

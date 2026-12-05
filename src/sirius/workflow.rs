@@ -7,7 +7,7 @@
 
 use super::adduct::Adduct;
 use super::canopus::{CanopusClassifier, CompoundClassification};
-use super::element::{Element, ALL_ELEMENTS};
+use super::element::{ALL_ELEMENTS, Element};
 use super::fingerprint::{
     DatabaseScope, DatabaseStructure, FingerprintDictionary, FingerprintPredictor,
     FingerprintSearcher, PredictedFingerprint, SampleContext, StructureDatabase,
@@ -28,8 +28,8 @@ use rayon::prelude::*;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
-use std::time::Instant;
 use std::sync::Arc;
+use std::time::Instant;
 
 /// Preset configuration for spectral preprocessing and clustering parameters.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -208,11 +208,17 @@ pub enum UnknownChargePolicy {
 /// Versioned application/benchmark search budgets. AccurateV1 scores all generated
 /// precursor candidates before the exact-tree shortlist; FastV1 caps them at 128.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AnnotationProfile { FastV1, AccurateV1 }
+pub enum AnnotationProfile {
+    FastV1,
+    AccurateV1,
+}
 
 impl AnnotationProfile {
     pub fn name(self) -> &'static str {
-        match self { Self::FastV1 => "fast-v1", Self::AccurateV1 => "accurate-v1" }
+        match self {
+            Self::FastV1 => "fast-v1",
+            Self::AccurateV1 => "accurate-v1",
+        }
     }
 }
 
@@ -220,8 +226,16 @@ impl SiriusWorkflowConfig {
     pub fn for_profile(profile: AnnotationProfile) -> Self {
         Self {
             tolerance: MassTolerance::Ppm(10.0),
-            max_peaks_per_tree: if profile == AnnotationProfile::AccurateV1 { 60 } else { 30 },
-            max_candidates_for_tree_search: if profile == AnnotationProfile::AccurateV1 { usize::MAX } else { 128 },
+            max_peaks_per_tree: if profile == AnnotationProfile::AccurateV1 {
+                60
+            } else {
+                30
+            },
+            max_candidates_for_tree_search: if profile == AnnotationProfile::AccurateV1 {
+                usize::MAX
+            } else {
+                128
+            },
             enable_halogens: true,
             // Formula ranking is spectral until structure boosts are validated.
             structure_score_weight: 0.0,
@@ -473,7 +487,10 @@ impl SiriusClusteringWorkflow {
         let mut tree_config = self.tree_builder.config().clone();
         tree_config.tolerance = tolerance;
         self.tree_builder = FragmentationTreeBuilder::new(tree_config);
-        let ppm = match tolerance { MassTolerance::Ppm(p) => p, MassTolerance::Da(d) => d / 300.0 * 1e6 };
+        let ppm = match tolerance {
+            MassTolerance::Ppm(p) => p,
+            MassTolerance::Da(d) => d / 300.0 * 1e6,
+        };
         self.scorer = FormulaScorer::new(ppm, 0.05);
         self
     }
@@ -549,7 +566,9 @@ impl SiriusClusteringWorkflow {
             WorkflowPreset::Proteomics => SpectralExperiment::proteomics(),
         };
         if self.config.filter_unknown_charge {
-            experiment.workflow.add_operation(crate::workflow::DropUnknownCharge::new());
+            experiment
+                .workflow
+                .add_operation(crate::workflow::DropUnknownCharge::new());
         }
 
         experiment.ingest_file(&path_str);
@@ -618,7 +637,10 @@ impl SiriusClusteringWorkflow {
         let rt = meta.retention_time_in_seconds;
         let charge = meta.charge;
 
-        if charge == 0 && (self.config.filter_unknown_charge || self.config.unknown_charge_policy == UnknownChargePolicy::FilterOut) {
+        if charge == 0
+            && (self.config.filter_unknown_charge
+                || self.config.unknown_charge_policy == UnknownChargePolicy::FilterOut)
+        {
             return None;
         }
 
@@ -637,13 +659,18 @@ impl SiriusClusteringWorkflow {
             }
         } else {
             match self.config.unknown_charge_policy {
-                UnknownChargePolicy::MultiChargeHypothesis => {
-                    self.config
-                        .candidate_charges
-                        .iter()
-                        .map(|&z| if z > 0 { Adduct::protonated_with_charge(z) } else { Adduct::deprotonated_with_charge(z.abs()) })
-                        .collect()
-                }
+                UnknownChargePolicy::MultiChargeHypothesis => self
+                    .config
+                    .candidate_charges
+                    .iter()
+                    .map(|&z| {
+                        if z > 0 {
+                            Adduct::protonated_with_charge(z)
+                        } else {
+                            Adduct::deprotonated_with_charge(z.abs())
+                        }
+                    })
+                    .collect(),
                 _ => match &self.config.adduct_search_strategy {
                     AdductSearchStrategy::Single(adduct) => vec![adduct.clone()],
                     AdductSearchStrategy::AutoPositive => Adduct::common_positive(),
@@ -656,7 +683,8 @@ impl SiriusClusteringWorkflow {
         };
 
         // Build consensus spectrum or fallback to first member
-        let consensus = experiment.build_consensus_spectrum(members, self.config.consensus_bin_width_da);
+        let consensus =
+            experiment.build_consensus_spectrum(members, self.config.consensus_bin_width_da);
         let consensus_peaks = match consensus {
             Some(rec) => rec.peaks().to_vec(),
             None => {
@@ -670,7 +698,11 @@ impl SiriusClusteringWorkflow {
 
         // Smart preprocessing: adaptive noise, deisotoping, entropy gating, diversity selection
         let effective_charge = if charge != 0 { charge } else { 1 };
-        let clean_peaks = match self.preprocess_peaks_for_tree(&consensus_peaks, precursor_mz, effective_charge) {
+        let clean_peaks = match self.preprocess_peaks_for_tree(
+            &consensus_peaks,
+            precursor_mz,
+            effective_charge,
+        ) {
             Some(peaks) => peaks,
             None => return None, // Spectrum too low-quality for tree construction
         };
@@ -702,11 +734,15 @@ impl SiriusClusteringWorkflow {
         let needs_fallback = match &self.config.adduct_search_strategy {
             AdductSearchStrategy::TwoTierPositive => {
                 all_candidates.is_empty()
-                    || all_candidates.first().map_or(true, |c| c.explained_intensity < 0.30 || c.tree_score <= 0.0)
+                    || all_candidates.first().map_or(true, |c| {
+                        c.explained_intensity < 0.30 || c.tree_score <= 0.0
+                    })
             }
             AdductSearchStrategy::TwoTierNegative => {
                 all_candidates.is_empty()
-                    || all_candidates.first().map_or(true, |c| c.explained_intensity < 0.30 || c.tree_score <= 0.0)
+                    || all_candidates.first().map_or(true, |c| {
+                        c.explained_intensity < 0.30 || c.tree_score <= 0.0
+                    })
             }
             _ => false,
         };
@@ -742,7 +778,12 @@ impl SiriusClusteringWorkflow {
         let selected_adduct = all_candidates
             .first()
             .map(|c| c.adduct.clone())
-            .unwrap_or_else(|| effective_adducts.first().cloned().unwrap_or_else(Adduct::protonated));
+            .unwrap_or_else(|| {
+                effective_adducts
+                    .first()
+                    .cloned()
+                    .unwrap_or_else(Adduct::protonated)
+            });
         let neutral_mass = selected_adduct.ion_mz_to_neutral_mass(precursor_mz);
         let z_abs = selected_adduct.charge.abs().max(1) as f64;
         // Prefer the real MS1 survey-scan envelope; fall back to the surviving
@@ -753,8 +794,7 @@ impl SiriusClusteringWorkflow {
             consensus_peaks
                 .iter()
                 .filter(|p| {
-                    (p.mz >= precursor_mz - (0.5 / z_abs))
-                        && (p.mz <= precursor_mz + (4.5 / z_abs))
+                    (p.mz >= precursor_mz - (0.5 / z_abs)) && (p.mz <= precursor_mz + (4.5 / z_abs))
                 })
                 .copied()
                 .collect()
@@ -766,7 +806,11 @@ impl SiriusClusteringWorkflow {
             precursor_mz,
             neutral_mass,
             retention_time_seconds: rt,
-            charge: if charge != 0 { charge } else { selected_adduct.charge },
+            charge: if charge != 0 {
+                charge
+            } else {
+                selected_adduct.charge
+            },
             adduct: selected_adduct,
             top_candidates: all_candidates,
             consensus_peaks,
@@ -785,12 +829,24 @@ impl SiriusClusteringWorkflow {
     /// The pipeline every formula-ID number in `tree_compare_FINDINGS.md` was
     /// measured through: a relative-intensity floor, the precursor ceiling, the
     /// most intense `max_peaks_per_tree`, and a dedupe. Nothing adaptive.
-    fn preprocess_peaks_simple(&self, raw: &[Peak], precursor_mz: f64, charge: i8) -> Option<Vec<Peak>> {
-        let max_int = raw.iter().map(|p| p.intensity).fold(0.0f32, f32::max).max(1e-9);
+    fn preprocess_peaks_simple(
+        &self,
+        raw: &[Peak],
+        precursor_mz: f64,
+        charge: i8,
+    ) -> Option<Vec<Peak>> {
+        let max_int = raw
+            .iter()
+            .map(|p| p.intensity)
+            .fold(0.0f32, f32::max)
+            .max(1e-9);
         let mut peaks: Vec<Peak> = raw
             .iter()
             .filter(|p| p.intensity / max_int >= 0.005)
-            .filter(|p| !self.config.filter_peaks_above_precursor || p.mz <= precursor_mz * charge.unsigned_abs().max(1) as f64 + 5.0)
+            .filter(|p| {
+                !self.config.filter_peaks_above_precursor
+                    || p.mz <= precursor_mz * charge.unsigned_abs().max(1) as f64 + 5.0
+            })
             .copied()
             .collect();
         if peaks.is_empty() {
@@ -820,7 +876,11 @@ impl SiriusClusteringWorkflow {
         let mut peaks = raw_peaks.to_vec();
         peaks.sort_by(|a, b| a.mz.total_cmp(&b.mz));
 
-        let max_int = peaks.iter().map(|p| p.intensity).fold(0.0f32, f32::max).max(1e-6);
+        let max_int = peaks
+            .iter()
+            .map(|p| p.intensity)
+            .fold(0.0f32, f32::max)
+            .max(1e-6);
 
         // 1. Adaptive noise floor estimation
         //    Use the median of the bottom 50% of peak intensities as the noise baseline,
@@ -894,7 +954,9 @@ impl SiriusClusteringWorkflow {
                     for k in 1..=3u32 {
                         let target_mz = peaks[i].mz + spacing * k as f64;
                         // Binary search for the target
-                        if let Ok(j) | Err(j) = peaks.binary_search_by(|p| p.mz.total_cmp(&target_mz)) {
+                        if let Ok(j) | Err(j) =
+                            peaks.binary_search_by(|p| p.mz.total_cmp(&target_mz))
+                        {
                             // Check neighbors around insertion point
                             for &idx in &[j.wrapping_sub(1), j, j + 1] {
                                 if idx < n && !is_isotope[idx] && idx != i {
@@ -1030,7 +1092,9 @@ impl SiriusClusteringWorkflow {
         let z_abs = adduct.charge.abs().max(1) as f64;
         let ms1_envelope: Vec<Peak> = ms1_peaks
             .iter()
-            .filter(|p| (p.mz >= precursor_mz - (0.5 / z_abs)) && (p.mz <= precursor_mz + (4.5 / z_abs)))
+            .filter(|p| {
+                (p.mz >= precursor_mz - (0.5 / z_abs)) && (p.mz <= precursor_mz + (4.5 / z_abs))
+            })
             .copied()
             .collect();
 
@@ -1069,9 +1133,14 @@ impl SiriusClusteringWorkflow {
             candidate_precursors.sort_by_cached_key(|formula| {
                 let prior = self.scorer.score_prior(formula);
                 let iso = if !ms1_envelope.is_empty() {
-                    self.tree_builder.isotope_score(formula, &ms1_envelope, precursor_mz, adduct)
-                } else { 0.0 };
-                let mass = self.scorer.score_mass_accuracy(formula.exact_mass(), neutral_mass);
+                    self.tree_builder
+                        .isotope_score(formula, &ms1_envelope, precursor_mz, adduct)
+                } else {
+                    0.0
+                };
+                let mass = self
+                    .scorer
+                    .score_mass_accuracy(formula.exact_mass(), neutral_mass);
                 // Ordered f64 bits, descending, matching total_cmp without recomputation.
                 let score = prior + iso * self.config.isotope_weight + mass;
                 let bits = score.to_bits() as i64;
@@ -1095,7 +1164,8 @@ impl SiriusClusteringWorkflow {
             let mass_err_ppm = (mass_err_da / neutral_mass) * 1e6;
 
             let iso_score = if !ms1_envelope.is_empty() {
-                self.tree_builder.isotope_score(&formula, &ms1_envelope, precursor_mz, adduct)
+                self.tree_builder
+                    .isotope_score(&formula, &ms1_envelope, precursor_mz, adduct)
             } else {
                 0.0
             };
@@ -1103,11 +1173,22 @@ impl SiriusClusteringWorkflow {
             let prior_score = self.scorer.score_prior(&formula);
             let adduct_prior = adduct.prior_score();
             // `tree.total_score` already carries the precursor's mass accuracy and
-        // chemical prior and isotope likelihood in its root. Only a non-unit
-        // isotope weight adjustment and the adduct prior are new evidence here.
-        let prelim_score = tree.total_score + (iso_score * (self.config.isotope_weight - 1.0)) + adduct_prior;
+            // chemical prior and isotope likelihood in its root. Only a non-unit
+            // isotope weight adjustment and the adduct prior are new evidence here.
+            let prelim_score =
+                tree.total_score + (iso_score * (self.config.isotope_weight - 1.0)) + adduct_prior;
 
-            preliminary_candidates.push((formula, tree, exact_mass, mass_err_ppm, mass_err_da, iso_score, prior_score, adduct_prior, prelim_score));
+            preliminary_candidates.push((
+                formula,
+                tree,
+                exact_mass,
+                mass_err_ppm,
+                mass_err_da,
+                iso_score,
+                prior_score,
+                adduct_prior,
+                prelim_score,
+            ));
         }
 
         // Sort by preliminary score descending
@@ -1117,7 +1198,21 @@ impl SiriusClusteringWorkflow {
         let top_eval_limit = (self.config.top_k_candidates + 2).min(preliminary_candidates.len());
         let mut candidates = Vec::with_capacity(preliminary_candidates.len());
 
-        for (i, (formula, tree, exact_mass, mass_err_ppm, mass_err_da, iso_score, prior_score, adduct_prior, prelim_score)) in preliminary_candidates.into_iter().enumerate() {
+        for (
+            i,
+            (
+                formula,
+                tree,
+                exact_mass,
+                mass_err_ppm,
+                mass_err_da,
+                iso_score,
+                prior_score,
+                adduct_prior,
+                prelim_score,
+            ),
+        ) in preliminary_candidates.into_iter().enumerate()
+        {
             let should_run_nn = i < top_eval_limit;
 
             let (predicted_fingerprint, classification) = if should_run_nn {
@@ -1152,7 +1247,8 @@ impl SiriusClusteringWorkflow {
                     );
                     if let Some(top_match) = structural_candidates.first() {
                         if top_match.mod_platt_score > 0.0 {
-                            structure_boost = (top_match.mod_platt_score / 50.0) * self.config.structure_score_weight;
+                            structure_boost = (top_match.mod_platt_score / 50.0)
+                                * self.config.structure_score_weight;
                         }
                     }
                 }
@@ -1194,11 +1290,16 @@ impl SiriusClusteringWorkflow {
     ) -> Option<SiriusClusterAnnotation> {
         let charge = record.get_charge();
 
-        if charge == 0 && (self.config.filter_unknown_charge || self.config.unknown_charge_policy == UnknownChargePolicy::FilterOut) {
+        if charge == 0
+            && (self.config.filter_unknown_charge
+                || self.config.unknown_charge_policy == UnknownChargePolicy::FilterOut)
+        {
             return None;
         }
 
-        let known_adduct = record.get_metadata("ADDUCT").or(record.get_metadata("PRECURSORTYPE"))
+        let known_adduct = record
+            .get_metadata("ADDUCT")
+            .or(record.get_metadata("PRECURSORTYPE"))
             .and_then(|name| name.parse::<Adduct>().ok());
         let effective_adducts: Vec<Adduct> = if let Some(ref adduct) = known_adduct {
             vec![adduct.clone()]
@@ -1217,13 +1318,18 @@ impl SiriusClusteringWorkflow {
             }
         } else {
             match self.config.unknown_charge_policy {
-                UnknownChargePolicy::MultiChargeHypothesis => {
-                    self.config
-                        .candidate_charges
-                        .iter()
-                        .map(|&z| if z > 0 { Adduct::protonated_with_charge(z) } else { Adduct::deprotonated_with_charge(z.abs()) })
-                        .collect()
-                }
+                UnknownChargePolicy::MultiChargeHypothesis => self
+                    .config
+                    .candidate_charges
+                    .iter()
+                    .map(|&z| {
+                        if z > 0 {
+                            Adduct::protonated_with_charge(z)
+                        } else {
+                            Adduct::deprotonated_with_charge(z.abs())
+                        }
+                    })
+                    .collect(),
                 _ => match &self.config.adduct_search_strategy {
                     AdductSearchStrategy::Single(adduct) => vec![adduct.clone()],
                     AdductSearchStrategy::AutoPositive => Adduct::common_positive(),
@@ -1236,21 +1342,21 @@ impl SiriusClusteringWorkflow {
         };
 
         // Smart preprocessing: adaptive noise, deisotoping, entropy gating, diversity selection
-        let effective_charge = known_adduct.as_ref().map(|a| a.charge).unwrap_or(if charge != 0 { charge } else { 1 });
-        let clean_peaks = match self.preprocess_peaks_for_tree(record.peaks(), precursor_mz, effective_charge) {
-            Some(peaks) => peaks,
-            None => return None, // Spectrum too low-quality for tree construction
-        };
+        let effective_charge = known_adduct
+            .as_ref()
+            .map(|a| a.charge)
+            .unwrap_or(if charge != 0 { charge } else { 1 });
+        let clean_peaks =
+            match self.preprocess_peaks_for_tree(record.peaks(), precursor_mz, effective_charge) {
+                Some(peaks) => peaks,
+                None => return None, // Spectrum too low-quality for tree construction
+            };
 
         let ms1_peaks = ms1_envelope.unwrap_or(&[]);
         let mut all_candidates = Vec::new();
         for adduct in &effective_adducts {
-            let cands = self.annotate_peaks_with_adduct(
-                &clean_peaks,
-                precursor_mz,
-                ms1_peaks,
-                adduct,
-            );
+            let cands =
+                self.annotate_peaks_with_adduct(&clean_peaks, precursor_mz, ms1_peaks, adduct);
             all_candidates.extend(cands);
         }
 
@@ -1258,11 +1364,15 @@ impl SiriusClusteringWorkflow {
         let needs_fallback = match &self.config.adduct_search_strategy {
             AdductSearchStrategy::TwoTierPositive => {
                 all_candidates.is_empty()
-                    || all_candidates.first().map_or(true, |c| c.explained_intensity < 0.30 || c.tree_score <= 0.0)
+                    || all_candidates.first().map_or(true, |c| {
+                        c.explained_intensity < 0.30 || c.tree_score <= 0.0
+                    })
             }
             AdductSearchStrategy::TwoTierNegative => {
                 all_candidates.is_empty()
-                    || all_candidates.first().map_or(true, |c| c.explained_intensity < 0.30 || c.tree_score <= 0.0)
+                    || all_candidates.first().map_or(true, |c| {
+                        c.explained_intensity < 0.30 || c.tree_score <= 0.0
+                    })
             }
             _ => false,
         };
@@ -1282,12 +1392,8 @@ impl SiriusClusteringWorkflow {
                 _ => Vec::new(),
             };
             for adduct in &fallback_adducts {
-                let cands = self.annotate_peaks_with_adduct(
-                    &clean_peaks,
-                    precursor_mz,
-                    ms1_peaks,
-                    adduct,
-                );
+                let cands =
+                    self.annotate_peaks_with_adduct(&clean_peaks, precursor_mz, ms1_peaks, adduct);
                 all_candidates.extend(cands);
             }
         }
@@ -1298,7 +1404,12 @@ impl SiriusClusteringWorkflow {
         let selected_adduct = all_candidates
             .first()
             .map(|c| c.adduct.clone())
-            .unwrap_or_else(|| effective_adducts.first().cloned().unwrap_or_else(Adduct::protonated));
+            .unwrap_or_else(|| {
+                effective_adducts
+                    .first()
+                    .cloned()
+                    .unwrap_or_else(Adduct::protonated)
+            });
         let neutral_mass = selected_adduct.ion_mz_to_neutral_mass(precursor_mz);
 
         Some(SiriusClusterAnnotation {
@@ -1307,7 +1418,11 @@ impl SiriusClusteringWorkflow {
             precursor_mz,
             neutral_mass,
             retention_time_seconds: 0.0,
-            charge: if charge != 0 { charge } else { selected_adduct.charge },
+            charge: if charge != 0 {
+                charge
+            } else {
+                selected_adduct.charge
+            },
             adduct: selected_adduct,
             top_candidates: all_candidates,
             consensus_peaks: record.peaks().to_vec(),

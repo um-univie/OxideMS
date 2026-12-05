@@ -194,7 +194,11 @@ impl<'a> CwtPeakResolver<'a> {
     }
 
     /// Simple fallback local maximum peak picker if CWT does not find distinct wavelets.
-    fn fallback_local_maxima(&self, trace: &MassTrace, noise_level: f32) -> Vec<ChromatographicPeak> {
+    fn fallback_local_maxima(
+        &self,
+        trace: &MassTrace,
+        noise_level: f32,
+    ) -> Vec<ChromatographicPeak> {
         let n = trace.len();
         if n < 3 {
             return Vec::new();
@@ -329,7 +333,8 @@ fn calculate_fwhm(rts: &[f32], intensities: &[f32], apex_int: f32) -> f32 {
     let mut left_rt = rts[0];
     for i in 0..(rts.len() - 1) {
         if intensities[i] <= half_max && intensities[i + 1] >= half_max {
-            let frac = (half_max - intensities[i]) / (intensities[i + 1] - intensities[i]).max(1e-6);
+            let frac =
+                (half_max - intensities[i]) / (intensities[i + 1] - intensities[i]).max(1e-6);
             left_rt = rts[i] + frac * (rts[i + 1] - rts[i]);
             break;
         }
@@ -339,7 +344,8 @@ fn calculate_fwhm(rts: &[f32], intensities: &[f32], apex_int: f32) -> f32 {
     let mut right_rt = *rts.last().unwrap();
     for i in (1..rts.len()).rev() {
         if intensities[i] <= half_max && intensities[i - 1] >= half_max {
-            let frac = (half_max - intensities[i]) / (intensities[i - 1] - intensities[i]).max(1e-6);
+            let frac =
+                (half_max - intensities[i]) / (intensities[i - 1] - intensities[i]).max(1e-6);
             right_rt = rts[i] + frac * (rts[i - 1] - rts[i]);
             break;
         }

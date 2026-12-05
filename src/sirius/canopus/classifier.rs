@@ -4,7 +4,7 @@
 //! from predicted molecular fingerprint probability vectors.
 
 use super::ontology::{
-    find_node_by_chemont_id, get_children_of, ClassyFireNode, TaxonomyLevel, CLASSYFIRE_TAXONOMY,
+    CLASSYFIRE_TAXONOMY, ClassyFireNode, TaxonomyLevel, find_node_by_chemont_id, get_children_of,
 };
 use crate::sirius::fingerprint::predictor::PredictedFingerprint;
 
@@ -48,7 +48,9 @@ pub struct CanopusClassifier {
 }
 
 impl Default for CanopusClassifier {
-    fn default() -> Self { Self::new() }
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl CanopusClassifier {
@@ -83,7 +85,11 @@ impl CanopusClassifier {
         }
 
         // Sort hits by probability descending
-        hit_scores.sort_by(|a, b| b.probability.partial_cmp(&a.probability).unwrap_or(std::cmp::Ordering::Equal));
+        hit_scores.sort_by(|a, b| {
+            b.probability
+                .partial_cmp(&a.probability)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
 
         // 2. Resolve the most probable hierarchical path: Kingdom -> Superclass -> Class -> Subclass
         let kingdom = hit_scores
@@ -101,11 +107,22 @@ impl CanopusClassifier {
             let children = get_children_of(&sc.chemont_id);
             hit_scores
                 .iter()
-                .find(|h| h.level == TaxonomyLevel::Class && children.iter().any(|c| c.chemont_id == h.chemont_id))
+                .find(|h| {
+                    h.level == TaxonomyLevel::Class
+                        && children.iter().any(|c| c.chemont_id == h.chemont_id)
+                })
                 .cloned()
-                .or_else(|| hit_scores.iter().find(|h| h.level == TaxonomyLevel::Class).cloned())
+                .or_else(|| {
+                    hit_scores
+                        .iter()
+                        .find(|h| h.level == TaxonomyLevel::Class)
+                        .cloned()
+                })
         } else {
-            hit_scores.iter().find(|h| h.level == TaxonomyLevel::Class).cloned()
+            hit_scores
+                .iter()
+                .find(|h| h.level == TaxonomyLevel::Class)
+                .cloned()
         };
 
         let subclass = if let Some(ref c) = class {
@@ -113,11 +130,22 @@ impl CanopusClassifier {
             let children = get_children_of(&c.chemont_id);
             hit_scores
                 .iter()
-                .find(|h| h.level == TaxonomyLevel::Subclass && children.iter().any(|sub| sub.chemont_id == h.chemont_id))
+                .find(|h| {
+                    h.level == TaxonomyLevel::Subclass
+                        && children.iter().any(|sub| sub.chemont_id == h.chemont_id)
+                })
                 .cloned()
-                .or_else(|| hit_scores.iter().find(|h| h.level == TaxonomyLevel::Subclass).cloned())
+                .or_else(|| {
+                    hit_scores
+                        .iter()
+                        .find(|h| h.level == TaxonomyLevel::Subclass)
+                        .cloned()
+                })
         } else {
-            hit_scores.iter().find(|h| h.level == TaxonomyLevel::Subclass).cloned()
+            hit_scores
+                .iter()
+                .find(|h| h.level == TaxonomyLevel::Subclass)
+                .cloned()
         };
 
         // Direct parent is the most specific valid level (Subclass > Class > Superclass > Kingdom)

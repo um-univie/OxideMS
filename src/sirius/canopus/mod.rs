@@ -7,4 +7,6 @@ pub mod classifier;
 pub mod ontology;
 
 pub use classifier::{CanopusClassifier, ClassyFireHit, CompoundClassification};
-pub use ontology::{find_node_by_chemont_id, get_children_of, ClassyFireNode, TaxonomyLevel, CLASSYFIRE_TAXONOMY};
+pub use ontology::{
+    CLASSYFIRE_TAXONOMY, ClassyFireNode, TaxonomyLevel, find_node_by_chemont_id, get_children_of,
+};

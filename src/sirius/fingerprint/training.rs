@@ -13,7 +13,7 @@
 use super::dictionary::{
     FingerprintDictionary, MACCS_BITS, MACCS_OFFSET, MORGAN_BITS, MORGAN_OFFSET, TOTAL_BITS,
 };
-use super::features::{TreeFeatureExtractor, TOTAL_FEATURES};
+use super::features::{TOTAL_FEATURES, TreeFeatureExtractor};
 use super::predictor::{FingerprintPredictor, FingerprintResNet, PredictedFingerprint};
 use super::search::FingerprintSearcher;
 use crate::sirius::formula::Formula;
@@ -21,10 +21,10 @@ use crate::sirius::solver::FragmentationTreeBuilder;
 use crate::spectrum::Peak;
 use candle_core::{DType, Device, Module, Result as CandleResult, Tensor};
 use candle_nn::{Optimizer, VarBuilder, VarMap};
-use rayon::prelude::*;
 use rand::rngs::StdRng;
 use rand::seq::SliceRandom;
 use rand::{RngExt, SeedableRng};
+use rayon::prelude::*;
 use std::time::Instant;
 
 /// Generates a training sample from an MS/MS spectrum and known SMILES structure.
@@ -169,7 +169,7 @@ fn compute_compound_loss(
     let one_minus_pm = p_shifted.affine(-1.0, 1.0)?.clamp(eps, 1.0)?;
     let log_one_minus_pm = one_minus_pm.log()?;
     let focal_neg = (&p_shifted * &p_shifted)?; // gamma_neg = 2.0
-    let loss_neg = (((&one_minus_y * &focal_neg)? * &log_one_minus_pm))?.neg()?;
+    let loss_neg = ((&one_minus_y * &focal_neg)? * &log_one_minus_pm)?.neg()?;
 
     let asl_loss = (&loss_pos + &loss_neg)?.mean_all()?;
 
@@ -271,8 +271,7 @@ pub fn train_resnet_with_val_set(
             let batch_y = Tensor::from_vec(flat_y, (b_size, out_dim), &device).unwrap();
 
             let pred = model.forward_train(&batch_x, config.dropout).unwrap();
-            let loss =
-                compute_compound_loss(&pred, &batch_y, config.tanimoto_loss_weight).unwrap();
+            let loss = compute_compound_loss(&pred, &batch_y, config.tanimoto_loss_weight).unwrap();
 
             opt.backward_step(&loss).unwrap();
 
@@ -307,7 +306,8 @@ pub fn train_resnet_with_val_set(
 
                 let v_pred = model.forward(&v_batch_x).unwrap();
                 let v_loss =
-                    compute_compound_loss(&v_pred, &v_batch_y, config.tanimoto_loss_weight).unwrap();
+                    compute_compound_loss(&v_pred, &v_batch_y, config.tanimoto_loss_weight)
+                        .unwrap();
                 val_loss_sum += v_loss.to_scalar::<f32>().unwrap() as f64;
                 val_batch_count += 1;
 
@@ -316,7 +316,8 @@ pub fn train_resnet_with_val_set(
                     let p_fp = PredictedFingerprint {
                         probabilities: pred_2d[i].clone(),
                     };
-                    let t_fp = super::dictionary::BinaryFingerprint::from_bits(s.fingerprint.clone());
+                    let t_fp =
+                        super::dictionary::BinaryFingerprint::from_bits(s.fingerprint.clone());
                     total_tan += FingerprintSearcher::tanimoto_similarity(&p_fp, &t_fp, 0.5);
                 }
             }
@@ -341,11 +342,19 @@ pub fn train_resnet_with_val_set(
                 patience_counter += 1;
             }
 
-            if config.log_interval > 0 && (epoch % config.log_interval == 0 || epoch == config.epochs) {
+            if config.log_interval > 0
+                && (epoch % config.log_interval == 0 || epoch == config.epochs)
+            {
                 let marker = if is_best { " [BEST]" } else { "" };
                 println!(
                     "  [Epoch {:>2}/{}] LR: {:.2e} | Train Loss: {:.6} | Val Loss: {:.6} | Val Tanimoto: {:.4}{}",
-                    epoch, config.epochs, current_lr, avg_train_loss, val_loss_val, mean_tan, marker
+                    epoch,
+                    config.epochs,
+                    current_lr,
+                    avg_train_loss,
+                    val_loss_val,
+                    mean_tan,
+                    marker
                 );
             }
 
@@ -495,7 +504,11 @@ fn fit_one_bit(probs: &[f32], ys: &[bool]) -> [f32; 2] {
             .map(|(&x, &t)| {
                 let f = a * x + b;
                 // log(1 + e^f) computed without overflowing on large |f|.
-                let softplus = if f > 0.0 { f + (-f).exp().ln_1p() } else { f.exp().ln_1p() };
+                let softplus = if f > 0.0 {
+                    f + (-f).exp().ln_1p()
+                } else {
+                    f.exp().ln_1p()
+                };
                 softplus - t * f
             })
             .sum()
@@ -554,10 +567,7 @@ fn fit_one_bit(probs: &[f32], ys: &[bool]) -> [f32; 2] {
         return IDENTITY;
     }
     // A calibration this extreme is a fit to noise, not a correction.
-    [
-        (a.clamp(0.05, 20.0)) as f32,
-        (b.clamp(-20.0, 20.0)) as f32,
-    ]
+    [(a.clamp(0.05, 20.0)) as f32, (b.clamp(-20.0, 20.0)) as f32]
 }
 
 /// Scores every fingerprint bit by how well `model` predicts it on held-out data.
@@ -620,8 +630,11 @@ pub fn train_with_val_set(
     valid_samples: &[TrainingSample],
     config: &TrainingConfig,
 ) -> TrainingHistory {
-    let history = train_resnet_with_val_set(&mut predictor.resnet, train_samples, valid_samples, config);
-    predictor.fast_engine = std::sync::Arc::new(super::predictor::FastResNetInference::from_resnet(&predictor.resnet));
+    let history =
+        train_resnet_with_val_set(&mut predictor.resnet, train_samples, valid_samples, config);
+    predictor.fast_engine = std::sync::Arc::new(
+        super::predictor::FastResNetInference::from_resnet(&predictor.resnet),
+    );
     history
 }
 
@@ -632,7 +645,9 @@ pub fn train(
     config: &TrainingConfig,
 ) -> TrainingHistory {
     let history = train_resnet(&mut predictor.resnet, samples, config);
-    predictor.fast_engine = std::sync::Arc::new(super::predictor::FastResNetInference::from_resnet(&predictor.resnet));
+    predictor.fast_engine = std::sync::Arc::new(
+        super::predictor::FastResNetInference::from_resnet(&predictor.resnet),
+    );
     history
 }
 

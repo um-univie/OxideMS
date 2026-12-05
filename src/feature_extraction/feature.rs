@@ -110,7 +110,10 @@ impl FeatureTable {
         records: &[MassSpectralRecord],
         isolation_tolerance_da: f64,
     ) {
-        self.link_ms2_records_with_tolerance(records, crate::workflow::MassTolerance::Da(isolation_tolerance_da));
+        self.link_ms2_records_with_tolerance(
+            records,
+            crate::workflow::MassTolerance::Da(isolation_tolerance_da),
+        );
     }
 
     /// Match selected ions using mass accuracy, not the isolation-window width.
@@ -120,13 +123,25 @@ impl FeatureTable {
         records: &[MassSpectralRecord],
         tolerance: crate::workflow::MassTolerance,
     ) -> Vec<Ms2FeatureMatch> {
-        let precursors: Vec<_> = records.iter().filter(|r| r.ms_level == 2).filter_map(|r| {
-            let mz = r.get_metadata("PEPMASS")?.split_whitespace().next()?.parse().ok()?;
-            let rt = r.get_metadata("RTINSECONDS")?.parse().ok()?;
-            Some(crate::feature_extraction::raw_data::Ms2PrecursorInfo {
-                scan_id: r.id, precursor_mz: mz, rt, charge: r.get_charge(),
+        let precursors: Vec<_> = records
+            .iter()
+            .filter(|r| r.ms_level == 2)
+            .filter_map(|r| {
+                let mz = r
+                    .get_metadata("PEPMASS")?
+                    .split_whitespace()
+                    .next()?
+                    .parse()
+                    .ok()?;
+                let rt = r.get_metadata("RTINSECONDS")?.parse().ok()?;
+                Some(crate::feature_extraction::raw_data::Ms2PrecursorInfo {
+                    scan_id: r.id,
+                    precursor_mz: mz,
+                    rt,
+                    charge: r.get_charge(),
+                })
             })
-        }).collect();
+            .collect();
         let matches = self.link_ms2_precursors_with_tolerance(&precursors, tolerance);
         self.total_ms2_scans = records.iter().filter(|r| r.ms_level == 2).count();
         matches
@@ -138,7 +153,10 @@ impl FeatureTable {
         precursors: &[crate::feature_extraction::raw_data::Ms2PrecursorInfo],
         tolerance_da: f64,
     ) {
-        self.link_ms2_precursors_with_tolerance(precursors, crate::workflow::MassTolerance::Da(tolerance_da));
+        self.link_ms2_precursors_with_tolerance(
+            precursors,
+            crate::workflow::MassTolerance::Da(tolerance_da),
+        );
     }
 
     /// Indexed matching to monoisotopic ions and observed isotope offsets.
@@ -152,9 +170,12 @@ impl FeatureTable {
         let mut index = Vec::new();
         for (i, f) in self.features.iter_mut().enumerate() {
             f.linked_ms2_ids.clear();
-            if !f.monoisotopic_mz.is_finite() { continue; }
+            if !f.monoisotopic_mz.is_finite() {
+                continue;
+            }
             for isotope in 0..f.isotope_count.max(1) {
-                let mz = f.monoisotopic_mz + isotope as f64 * 1.003355 / f.charge.unsigned_abs().max(1) as f64;
+                let mz = f.monoisotopic_mz
+                    + isotope as f64 * 1.003355 / f.charge.unsigned_abs().max(1) as f64;
                 index.push((mz, i, isotope));
             }
         }
@@ -163,22 +184,38 @@ impl FeatureTable {
         for ms2 in precursors {
             let mz = ms2.precursor_mz;
             let tol = tolerance.tolerance_at(mz);
-            if !mz.is_finite() || mz <= 0.0 || !ms2.rt.is_finite() || !tol.is_finite() || tol < 0.0 { continue; }
+            if !mz.is_finite() || mz <= 0.0 || !ms2.rt.is_finite() || !tol.is_finite() || tol < 0.0
+            {
+                continue;
+            }
             let start = index.partition_point(|entry| entry.0 < mz - tol);
             let end = index.partition_point(|entry| entry.0 <= mz + tol);
             let first = matches.len();
             let mut seen = std::collections::HashSet::new();
             for &(target, i, isotope) in &index[start..end] {
                 let feat = &mut self.features[i];
-                if ms2.charge != 0 && feat.charge != 0 && ms2.charge.unsigned_abs() != feat.charge.unsigned_abs() { continue; }
-                if ms2.rt < feat.rt_start - 1.0 || ms2.rt > feat.rt_end + 1.0 || !seen.insert(i) { continue; }
+                if ms2.charge != 0
+                    && feat.charge != 0
+                    && ms2.charge.unsigned_abs() != feat.charge.unsigned_abs()
+                {
+                    continue;
+                }
+                if ms2.rt < feat.rt_start - 1.0 || ms2.rt > feat.rt_end + 1.0 || !seen.insert(i) {
+                    continue;
+                }
                 feat.linked_ms2_ids.push(ms2.scan_id);
-                matches.push(Ms2FeatureMatch { scan_id: ms2.scan_id, feature_id: feat.id,
-                    isotope_offset: isotope, mass_error_ppm: (mz - target) / target * 1e6,
-                    ambiguous: false });
+                matches.push(Ms2FeatureMatch {
+                    scan_id: ms2.scan_id,
+                    feature_id: feat.id,
+                    isotope_offset: isotope,
+                    mass_error_ppm: (mz - target) / target * 1e6,
+                    ambiguous: false,
+                });
             }
             let ambiguous = matches.len() - first > 1;
-            for m in &mut matches[first..] { m.ambiguous = ambiguous; }
+            for m in &mut matches[first..] {
+                m.ambiguous = ambiguous;
+            }
         }
         matches
     }
@@ -237,13 +274,20 @@ impl FeatureTable {
         println!("Total MS1 Scans:        {}", self.total_ms1_scans);
         println!("Total MS2 Scans:        {}", self.total_ms2_scans);
 
-        let linked_count = self.features.iter().filter(|f| !f.linked_ms2_ids.is_empty()).count();
+        let linked_count = self
+            .features
+            .iter()
+            .filter(|f| !f.linked_ms2_ids.is_empty())
+            .count();
         let link_rate = if !self.features.is_empty() {
             (linked_count as f64 / self.features.len() as f64) * 100.0
         } else {
             0.0
         };
-        println!("Features with MS2:      {} ({:.1}%)", linked_count, link_rate);
+        println!(
+            "Features with MS2:      {} ({:.1}%)",
+            linked_count, link_rate
+        );
 
         let mut charges = [0usize; 7];
         for f in &self.features {
@@ -252,13 +296,29 @@ impl FeatureTable {
         }
         println!(
             "Charge Distribution:    z=1: {}, z=2: {}, z=3: {}, z=4+: {}",
-            charges[1], charges[2], charges[3], charges[4] + charges[5] + charges[6]
+            charges[1],
+            charges[2],
+            charges[3],
+            charges[4] + charges[5] + charges[6]
         );
 
         if let Some(first) = self.features.first() {
-            let min_rt = self.features.iter().map(|f| f.apex_rt).fold(f32::INFINITY, f32::min);
-            let max_rt = self.features.iter().map(|f| f.apex_rt).fold(f32::NEG_INFINITY, f32::max);
-            println!("Retention Time Range:   {:.1} s - {:.1} s ({:.1} min)", min_rt, max_rt, (max_rt - min_rt) / 60.0);
+            let min_rt = self
+                .features
+                .iter()
+                .map(|f| f.apex_rt)
+                .fold(f32::INFINITY, f32::min);
+            let max_rt = self
+                .features
+                .iter()
+                .map(|f| f.apex_rt)
+                .fold(f32::NEG_INFINITY, f32::max);
+            println!(
+                "Retention Time Range:   {:.1} s - {:.1} s ({:.1} min)",
+                min_rt,
+                max_rt,
+                (max_rt - min_rt) / 60.0
+            );
         }
         println!("=========================================================================");
     }

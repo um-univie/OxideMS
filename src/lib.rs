@@ -3,9 +3,9 @@ pub mod clustering;
 pub mod feature_extraction;
 pub mod io;
 pub mod plotting;
+pub mod simd;
 #[cfg(feature = "sirius")]
 pub mod sirius;
-pub mod simd;
 pub mod spectrum;
 pub mod workflow;
 pub use spectrum::*;

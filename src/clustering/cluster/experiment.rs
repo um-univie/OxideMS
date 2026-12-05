@@ -40,7 +40,7 @@ impl PositionalRead for File {
                     return Err(io::Error::new(
                         io::ErrorKind::UnexpectedEof,
                         "failed to fill whole buffer",
-                    ))
+                    ));
                 }
                 Ok(n) => {
                     buf = &mut buf[n..];
@@ -249,7 +249,11 @@ const REPRESENTATIVE_CSV_COLUMNS: &str = ",representative,rep_cosine";
 
 /// `(is representative, cosine)` of the member at `position` in
 /// `clusters.data`, which is its cluster's `index_in_cluster`-th member.
-fn representative_of(clusters: &FlatClusters, position: usize, index_in_cluster: usize) -> Option<(bool, f32)> {
+fn representative_of(
+    clusters: &FlatClusters,
+    position: usize,
+    index_in_cluster: usize,
+) -> Option<(bool, f32)> {
     clusters
         .rep_cosine
         .get(position)
@@ -353,7 +357,9 @@ fn has_known_spectral_extension(path: &str) -> bool {
         .extension()
         .and_then(|ext| ext.to_str())
         .is_some_and(|ext| {
-            SPECTRAL_FILE_EXTENSIONS.iter().any(|known| ext.eq_ignore_ascii_case(known))
+            SPECTRAL_FILE_EXTENSIONS
+                .iter()
+                .any(|known| ext.eq_ignore_ascii_case(known))
         })
 }
 
@@ -362,7 +368,10 @@ fn has_known_spectral_extension(path: &str) -> bool {
 /// "run1"). Falls back to the original name unchanged if none match.
 fn strip_spectral_extension(file_stem: &str) -> &str {
     if let Some((stem, ext)) = file_stem.rsplit_once('.') {
-        if SPECTRAL_FILE_EXTENSIONS.iter().any(|known| ext.eq_ignore_ascii_case(known)) {
+        if SPECTRAL_FILE_EXTENSIONS
+            .iter()
+            .any(|known| ext.eq_ignore_ascii_case(known))
+        {
             return stem;
         }
     }
@@ -841,7 +850,9 @@ impl SpectralExperiment {
             })
             .collect();
 
-        for (mut file_spectra, mut file_metadata, raw_count, report, mut ms1, mut filtered) in results {
+        for (mut file_spectra, mut file_metadata, raw_count, report, mut ms1, mut filtered) in
+            results
+        {
             self.filtered_metadata.append(&mut filtered);
             self.total_spectra_ingested += raw_count;
             self.metadata.append(&mut file_metadata);
@@ -874,10 +885,8 @@ impl SpectralExperiment {
             .unwrap_or_else(|e| panic!("failed to parse spectral file {path:?}: {e}"));
 
         let raw_count = parsed.len();
-        let (ms1_scans, mut spectra) =
-            split_off_ms1_scans(parsed, file_index, self.retain_ms1);
+        let (ms1_scans, mut spectra) = split_off_ms1_scans(parsed, file_index, self.retain_ms1);
         let mut report = self.workflow.execute_with_report(&mut spectra);
-
 
         let filtered = self.filtered_rows(&spectra, file_index);
         let mut local_metadata = Vec::new();
@@ -918,13 +927,24 @@ impl SpectralExperiment {
             })
             .collect();
 
-        (processed_spectra, local_metadata, raw_count, report, ms1_scans, filtered)
+        (
+            processed_spectra,
+            local_metadata,
+            raw_count,
+            report,
+            ms1_scans,
+            filtered,
+        )
     }
 
     /// Metadata rows for the spectra of one file that the workflow emptied, if
     /// `emit_unclustered` is set.
     /// Records carry their position in the file as `id` at this point.
-    fn filtered_rows(&self, spectra: &[MassSpectralRecord], file_index: usize) -> Vec<SpectrumMetadata> {
+    fn filtered_rows(
+        &self,
+        spectra: &[MassSpectralRecord],
+        file_index: usize,
+    ) -> Vec<SpectrumMetadata> {
         if !self.emit_unclustered {
             return Vec::new();
         }
@@ -941,7 +961,8 @@ impl SpectralExperiment {
             .file_name()
             .and_then(|f| f.to_str())
             .unwrap_or(file_path);
-        self.file_names.push(strip_spectral_extension(file_name).to_string());
+        self.file_names
+            .push(strip_spectral_extension(file_name).to_string());
         self.file_paths.push(PathBuf::from(file_path));
 
         let parsed = parse_spectral_file(file_path, true)
@@ -965,7 +986,9 @@ impl SpectralExperiment {
                 // The parser numbers records by their position in the file.
                 let file_position = s.id;
                 // See the note on the analogous SCANS parse above.
-                let scan_number = s.get_metadata("SCANS").and_then(|v| v.parse::<usize>().ok());
+                let scan_number = s
+                    .get_metadata("SCANS")
+                    .and_then(|v| v.parse::<usize>().ok());
                 let title = CompactString::new(s.get_metadata("TITLE").unwrap_or(""));
                 let (source_byte_start, source_byte_end) = (s.source_byte_start, s.source_byte_end);
                 s.id = current_index + index;
@@ -1157,7 +1180,8 @@ impl SpectralExperiment {
             .file_name()
             .and_then(|f| f.to_str())
             .unwrap_or(file_path);
-        self.file_names.push(strip_spectral_extension(file_name).to_string());
+        self.file_names
+            .push(strip_spectral_extension(file_name).to_string());
 
         let (keys, total_parsed, filtered) = self.parser.parse_file_low_mem(
             file_path,
@@ -1180,8 +1204,15 @@ impl SpectralExperiment {
     /// [`MgfParser::parse_files_low_mem`]). Files are indexed in the order
     /// given, with the same ids and file indices as consecutive
     /// `ingest_file_low_mem` calls.
-    pub fn ingest_files_low_mem(&mut self, file_paths: &[String], spill_dir: &Path) -> io::Result<()> {
-        if let Some(bad) = file_paths.iter().find(|p| !p.to_ascii_lowercase().ends_with(".mgf")) {
+    pub fn ingest_files_low_mem(
+        &mut self,
+        file_paths: &[String],
+        spill_dir: &Path,
+    ) -> io::Result<()> {
+        if let Some(bad) = file_paths
+            .iter()
+            .find(|p| !p.to_ascii_lowercase().ends_with(".mgf"))
+        {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
                 format!("low-mem ingestion only supports MGF input, got {bad:?}"),
@@ -1194,7 +1225,8 @@ impl SpectralExperiment {
                 .file_name()
                 .and_then(|f| f.to_str())
                 .unwrap_or(file_path);
-            self.file_names.push(strip_spectral_extension(file_name).to_string());
+            self.file_names
+                .push(strip_spectral_extension(file_name).to_string());
             files.push((file_path.as_str(), file_index));
         }
         let (keys, total_parsed, filtered) = self.parser.parse_files_low_mem(
@@ -1297,8 +1329,9 @@ impl SpectralExperiment {
                 let key = &sorted[w[0]];
                 let mut buf = vec![0u8; key.len as usize];
                 shard_files[key.shard as usize].read_exact_at(&mut buf, key.offset + 4)?;
-                let record: LowMemRecord = rkyv::from_bytes::<LowMemRecord, rkyv::rancor::Error>(&buf)
-                    .map_err(|e| io::Error::new(io::ErrorKind::Other, e.to_string()))?;
+                let record: LowMemRecord =
+                    rkyv::from_bytes::<LowMemRecord, rkyv::rancor::Error>(&buf)
+                        .map_err(|e| io::Error::new(io::ErrorKind::Other, e.to_string()))?;
                 self.lone_metadata.push(SpectrumMetadata {
                     precursor_mz: record.msn.precursor_mz,
                     retention_time_in_seconds: record.msn.retention_time_in_seconds,
@@ -1316,23 +1349,25 @@ impl SpectralExperiment {
         let partition_paths: Vec<(PathBuf, usize)> = valid_windows
             .par_iter()
             .enumerate()
-            .map(|(partition_id, &(start, end))| -> io::Result<(PathBuf, usize)> {
-                let partition_path = partitions_dir.join(format!("part_{partition_id:06}.bin"));
-                let mut writer = BufWriter::new(File::create(&partition_path)?);
-                let mut buf = Vec::new();
+            .map(
+                |(partition_id, &(start, end))| -> io::Result<(PathBuf, usize)> {
+                    let partition_path = partitions_dir.join(format!("part_{partition_id:06}.bin"));
+                    let mut writer = BufWriter::new(File::create(&partition_path)?);
+                    let mut buf = Vec::new();
 
-                for key in &sorted[start..end] {
-                    let file = &shard_files[key.shard as usize];
-                    buf.resize(key.len as usize, 0);
-                    // +4 to skip this record's own length prefix in the shard file.
-                    file.read_exact_at(&mut buf, key.offset + 4)?;
+                    for key in &sorted[start..end] {
+                        let file = &shard_files[key.shard as usize];
+                        buf.resize(key.len as usize, 0);
+                        // +4 to skip this record's own length prefix in the shard file.
+                        file.read_exact_at(&mut buf, key.offset + 4)?;
 
-                    writer.write_all(&(buf.len() as u32).to_le_bytes())?;
-                    writer.write_all(&buf)?;
-                }
-                writer.flush()?;
-                Ok((partition_path, end - start))
-            })
+                        writer.write_all(&(buf.len() as u32).to_le_bytes())?;
+                        writer.write_all(&buf)?;
+                    }
+                    writer.flush()?;
+                    Ok((partition_path, end - start))
+                },
+            )
             .collect::<io::Result<Vec<(PathBuf, usize)>>>()?;
 
         Ok(partition_paths)
@@ -1396,37 +1431,38 @@ impl SpectralExperiment {
         type ClusterRow = OutputRow;
 
         let keep_unclustered = self.emit_unclustered;
-        let process_partition = |partition_path: &Path| -> io::Result<(Vec<Vec<ClusterRow>>, Vec<ClusterRow>)> {
-            let records = Self::load_partition(partition_path)?;
-            let mut lookup: HashMap<u64, ClusterRow> = HashMap::with_capacity(records.len());
-            let mut msn_spectra = Vec::with_capacity(records.len());
-            for r in records {
-                lookup.insert(
-                    r.msn.id,
-                    OutputRow {
-                        file_index: r.file_index,
-                        scan_number: r.scan_number,
-                        index: r.index,
-                        title: CompactString::from(r.title),
-                        charge: r.msn.charge(),
-                        precursor_mz: r.msn.precursor_mz,
-                        retention_time: r.msn.retention_time_in_seconds,
-                        rep: None,
-                    },
-                );
-                msn_spectra.push(r.msn);
-            }
+        let process_partition =
+            |partition_path: &Path| -> io::Result<(Vec<Vec<ClusterRow>>, Vec<ClusterRow>)> {
+                let records = Self::load_partition(partition_path)?;
+                let mut lookup: HashMap<u64, ClusterRow> = HashMap::with_capacity(records.len());
+                let mut msn_spectra = Vec::with_capacity(records.len());
+                for r in records {
+                    lookup.insert(
+                        r.msn.id,
+                        OutputRow {
+                            file_index: r.file_index,
+                            scan_number: r.scan_number,
+                            index: r.index,
+                            title: CompactString::from(r.title),
+                            charge: r.msn.charge(),
+                            precursor_mz: r.msn.precursor_mz,
+                            retention_time: r.msn.retention_time_in_seconds,
+                            rep: None,
+                        },
+                    );
+                    msn_spectra.push(r.msn);
+                }
 
-            let mut engine = self.engine_like_self();
-            engine
-                .split_on_mz_and_charge(msn_spectra)
-                .expect("clustering I/O failure (e.g. low-mem spill write)");
-            let clusters = engine
-                .cluster()
-                .expect("clustering I/O failure (e.g. low-mem spill read)");
+                let mut engine = self.engine_like_self();
+                engine
+                    .split_on_mz_and_charge(msn_spectra)
+                    .expect("clustering I/O failure (e.g. low-mem spill write)");
+                let clusters = engine
+                    .cluster()
+                    .expect("clustering I/O failure (e.g. low-mem spill read)");
 
-            Ok(rows_by_cluster(lookup, &clusters, keep_unclustered))
-        };
+                Ok(rows_by_cluster(lookup, &clusters, keep_unclustered))
+            };
 
         // Mirrors ClusterEngine::cluster()'s own fast_batches/slow_batches
         // split: a partition at or above batch_size_threshold pays a
@@ -1444,10 +1480,11 @@ impl SpectralExperiment {
             .into_iter()
             .partition(|&(_, n_spectra)| n_spectra < batch_size_threshold);
 
-        let mut per_partition: Vec<io::Result<(Vec<Vec<ClusterRow>>, Vec<ClusterRow>)>> = small_partitions
-            .par_iter()
-            .map(|(partition_path, _n_spectra)| process_partition(partition_path))
-            .collect();
+        let mut per_partition: Vec<io::Result<(Vec<Vec<ClusterRow>>, Vec<ClusterRow>)>> =
+            small_partitions
+                .par_iter()
+                .map(|(partition_path, _n_spectra)| process_partition(partition_path))
+                .collect();
         for (partition_path, _n_spectra) in &large_partitions {
             per_partition.push(process_partition(partition_path));
         }
@@ -1457,7 +1494,11 @@ impl SpectralExperiment {
         write!(
             writer,
             "# RedshiftMS {}(OxideMS core v{}) {}\n# eps = {}\n# hash_len = {}\n# total_spectra_parsed = {}\n{RESULTS_CSV_COLUMNS}{}\n",
-            self.tool_version.as_deref().map(|v| format!("v{v} ")).unwrap_or_default(), env!("CARGO_PKG_VERSION"),
+            self.tool_version
+                .as_deref()
+                .map(|v| format!("v{v} "))
+                .unwrap_or_default(),
+            env!("CARGO_PKG_VERSION"),
             if self.engine.exact { "(exact)" } else { "" },
             self.engine.epsilon,
             self.engine.hash_size(),
@@ -1475,7 +1516,13 @@ impl SpectralExperiment {
                 counter += 1;
                 for row in cluster {
                     total_clustered += 1;
-                    write_result_row(&mut writer, &self.file_names[row.file_index], &row, Some(counter), self.writes_representatives())?;
+                    write_result_row(
+                        &mut writer,
+                        &self.file_names[row.file_index],
+                        &row,
+                        Some(counter),
+                        self.writes_representatives(),
+                    )?;
                 }
             }
         }
@@ -1533,8 +1580,8 @@ impl SpectralExperiment {
         // each gets the full core count uncontended and only one giant
         // score matrix is ever resident at once.
         let process_one = |partition_idx: usize,
-                            partition_path: &Path,
-                            approximate: bool|
+                           partition_path: &Path,
+                           approximate: bool|
          -> io::Result<PartitionOutput> {
             let records = Self::load_partition(partition_path)?;
             let mut lookup: HashMap<u64, ClusterRow> = HashMap::with_capacity(records.len());
@@ -1599,17 +1646,25 @@ impl SpectralExperiment {
 
             let (rows, unclustered) = rows_by_cluster(lookup, &clusters, keep_unclustered);
 
-            Ok((rows, unclustered, quality, (n_spectra, elapsed_ms, approximate)))
+            Ok((
+                rows,
+                unclustered,
+                quality,
+                (n_spectra, elapsed_ms, approximate),
+            ))
         };
 
-        let (small, large): (Vec<(usize, &(PathBuf, usize))>, Vec<(usize, &(PathBuf, usize))>) =
-            partition_paths
-                .iter()
-                .enumerate()
-                .partition(|(_, (_, n_spectra))| *n_spectra <= approximate_threshold);
+        let (small, large): (
+            Vec<(usize, &(PathBuf, usize))>,
+            Vec<(usize, &(PathBuf, usize))>,
+        ) = partition_paths
+            .iter()
+            .enumerate()
+            .partition(|(_, (_, n_spectra))| *n_spectra <= approximate_threshold);
 
         // Phase 1: small (dense-path) partitions, parallel across partitions.
-        let mut results: Vec<Option<io::Result<PartitionOutput>>> = (0..total_partitions).map(|_| None).collect();
+        let mut results: Vec<Option<io::Result<PartitionOutput>>> =
+            (0..total_partitions).map(|_| None).collect();
         let small_results: Vec<(usize, io::Result<PartitionOutput>)> = small
             .par_iter()
             .map(|&(idx, (path, _))| (idx, process_one(idx, path, false)))
@@ -1625,15 +1680,25 @@ impl SpectralExperiment {
             results[idx] = Some(process_one(idx, path, true));
         }
 
-        let per_partition: Vec<io::Result<PartitionOutput>> =
-            results.into_iter().map(|r| r.expect("every partition index is covered by exactly one of the small/large phases")).collect();
+        let per_partition: Vec<io::Result<PartitionOutput>> = results
+            .into_iter()
+            .map(|r| {
+                r.expect(
+                    "every partition index is covered by exactly one of the small/large phases",
+                )
+            })
+            .collect();
 
         let file = File::create(output_file_name)?;
         let mut writer = BufWriter::new(file);
         write!(
             writer,
             "# RedshiftMS {}(OxideMS core v{}) {}\n# eps = {}\n# hash_len = {}\n# total_spectra_parsed = {}\n{RESULTS_CSV_COLUMNS}{}\n",
-            self.tool_version.as_deref().map(|v| format!("v{v} ")).unwrap_or_default(), env!("CARGO_PKG_VERSION"),
+            self.tool_version
+                .as_deref()
+                .map(|v| format!("v{v} "))
+                .unwrap_or_default(),
+            env!("CARGO_PKG_VERSION"),
             if self.engine.exact { "(exact)" } else { "" },
             self.engine.epsilon,
             self.engine.hash_size(),
@@ -1655,7 +1720,13 @@ impl SpectralExperiment {
                 counter += 1;
                 for row in cluster {
                     total_clustered += 1;
-                    write_result_row(&mut writer, &self.file_names[row.file_index], &row, Some(counter), self.writes_representatives())?;
+                    write_result_row(
+                        &mut writer,
+                        &self.file_names[row.file_index],
+                        &row,
+                        Some(counter),
+                        self.writes_representatives(),
+                    )?;
                 }
             }
         }
@@ -1723,17 +1794,31 @@ impl SpectralExperiment {
     }
 
     fn representative_columns(&self) -> &'static str {
-        if self.writes_representatives() { REPRESENTATIVE_CSV_COLUMNS } else { "" }
+        if self.writes_representatives() {
+            REPRESENTATIVE_CSV_COLUMNS
+        } else {
+            ""
+        }
     }
 
-    fn write_unclustered_rows(&self, writer: &mut impl Write, rows: Vec<OutputRow>) -> io::Result<()> {
+    fn write_unclustered_rows(
+        &self,
+        writer: &mut impl Write,
+        rows: Vec<OutputRow>,
+    ) -> io::Result<()> {
         if !self.emit_unclustered {
             return Ok(());
         }
         let lone = self.lone_metadata.iter().map(OutputRow::from);
         let filtered = self.filtered_metadata.iter().map(OutputRow::from);
         for row in rows.into_iter().chain(lone).chain(filtered) {
-            write_result_row(writer, &self.file_names[row.file_index], &row, None, self.writes_representatives())?;
+            write_result_row(
+                writer,
+                &self.file_names[row.file_index],
+                &row,
+                None,
+                self.writes_representatives(),
+            )?;
         }
         Ok(())
     }
@@ -1758,8 +1843,14 @@ impl SpectralExperiment {
                 let mut row = OutputRow::from(metadata);
                 row.rep = representative_of(clusters, position, k);
                 position += 1;
-                write_result_row(&mut writer, &self.file_names[metadata.file_index], &row, Some(counter), self.writes_representatives())
-                    .unwrap_or_else(|e| panic!("failed writing row to {output_file_name:?}: {e}"));
+                write_result_row(
+                    &mut writer,
+                    &self.file_names[metadata.file_index],
+                    &row,
+                    Some(counter),
+                    self.writes_representatives(),
+                )
+                .unwrap_or_else(|e| panic!("failed writing row to {output_file_name:?}: {e}"));
             }
         }
 
@@ -1846,7 +1937,11 @@ impl SpectralExperiment {
                 .unwrap_or(false);
 
             let mut record = if is_mzml {
-                match crate::io::mzml::parse_spectrum_slice_fast(&mmap[start..end], member_id, false) {
+                match crate::io::mzml::parse_spectrum_slice_fast(
+                    &mmap[start..end],
+                    member_id,
+                    false,
+                ) {
                     Some(r) => r,
                     None => continue,
                 }
@@ -2094,7 +2189,11 @@ mod low_mem_tests {
         exp.ms1_scans.push(Ms1Scan {
             rt_seconds: 100.0,
             file_index: 0,
-            peaks: vec![Peak::new(400.0, 10.0), Peak::new(401.0, 2.0), Peak::new(900.0, 5.0)],
+            peaks: vec![
+                Peak::new(400.0, 10.0),
+                Peak::new(401.0, 2.0),
+                Peak::new(900.0, 5.0),
+            ],
         });
         exp.ms1_scans.push(Ms1Scan {
             rt_seconds: 200.0,
@@ -2230,7 +2329,8 @@ BEGIN IONS\nTITLE=single\nPEPMASS=450.0\nCHARGE=1+\nSCANS=13\n110.0 1000\n170.0 
 
     #[test]
     fn emit_unclustered_writes_every_spectrum_once() {
-        let dir = std::env::temp_dir().join(format!("oxidems_emit_all_test_{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("oxidems_emit_all_test_{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let mgf = dir.join("emit.mgf");
         std::fs::write(&mgf, EMIT_ALL_MGF).unwrap();
@@ -2247,9 +2347,13 @@ BEGIN IONS\nTITLE=single\nPEPMASS=450.0\nCHARGE=1+\nSCANS=13\n110.0 1000\n170.0 
 
         let mut experiment = metabolomics_experiment();
         experiment.emit_unclustered = true;
-        experiment.ingest_file_low_mem(mgf.to_str().unwrap(), &dir.join("spill")).unwrap();
+        experiment
+            .ingest_file_low_mem(mgf.to_str().unwrap(), &dir.join("spill"))
+            .unwrap();
         let out = dir.join("low_mem.csv");
-        experiment.cluster_and_write_low_mem(out.to_str().unwrap()).unwrap();
+        experiment
+            .cluster_and_write_low_mem(out.to_str().unwrap())
+            .unwrap();
         let low_mem = normalize_clusters(data_rows(&std::fs::read_to_string(&out).unwrap()));
         assert_eq!(low_mem, emit_all_expected(), "low-mem path");
 
@@ -2279,14 +2383,23 @@ BEGIN IONS\nTITLE=U2\nPEPMASS=300.0\n100.0 1000\n150.0 800\n200.0 600\nEND IONS\
                 .or_default()
                 .push(fields[2].to_string());
         }
-        let mut groups: Vec<Vec<String>> = by_cluster.into_values().map(|mut g| { g.sort(); g }).collect();
+        let mut groups: Vec<Vec<String>> = by_cluster
+            .into_values()
+            .map(|mut g| {
+                g.sort();
+                g
+            })
+            .collect();
         groups.sort();
         groups
     }
 
     #[test]
     fn unknown_charges_cluster_only_with_each_other_or_are_dropped() {
-        let dir = std::env::temp_dir().join(format!("oxidems_unknown_charge_test_{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!(
+            "oxidems_unknown_charge_test_{}",
+            std::process::id()
+        ));
         std::fs::create_dir_all(&dir).unwrap();
         let mgf = dir.join("charges.mgf");
         std::fs::write(&mgf, UNKNOWN_CHARGE_MGF).unwrap();
@@ -2299,11 +2412,16 @@ BEGIN IONS\nTITLE=U2\nPEPMASS=300.0\n100.0 1000\n150.0 800\n200.0 600\nEND IONS\
         experiment.write_results(&clusters, out.to_str().unwrap());
         assert_eq!(
             titles_by_cluster(&std::fs::read_to_string(&out).unwrap()),
-            vec![vec!["K1".to_string(), "K2".to_string()], vec!["U1".to_string(), "U2".to_string()]],
+            vec![
+                vec!["K1".to_string(), "K2".to_string()],
+                vec!["U1".to_string(), "U2".to_string()]
+            ],
         );
 
         let mut experiment = metabolomics_experiment();
-        experiment.workflow.add_operation(crate::workflow::DropUnknownCharge::new());
+        experiment
+            .workflow
+            .add_operation(crate::workflow::DropUnknownCharge::new());
         experiment.emit_unclustered = true;
         experiment.ingest_file(mgf.to_str().unwrap());
         experiment.prepare_clustering();
@@ -2311,28 +2429,51 @@ BEGIN IONS\nTITLE=U2\nPEPMASS=300.0\n100.0 1000\n150.0 800\n200.0 600\nEND IONS\
         experiment.write_results(&clusters, out.to_str().unwrap());
         assert_eq!(
             titles_by_cluster(&std::fs::read_to_string(&out).unwrap()),
-            vec![vec!["K1".to_string(), "K2".to_string()], vec!["U1".to_string(), "U2".to_string()]],
+            vec![
+                vec!["K1".to_string(), "K2".to_string()],
+                vec!["U1".to_string(), "U2".to_string()]
+            ],
             "dropped spectra are written with cluster -1",
         );
         let csv = std::fs::read_to_string(&out).unwrap();
-        assert!(csv.lines().filter(|l| l.contains(",U")).all(|l| l.ends_with(",-1")));
+        assert!(
+            csv.lines()
+                .filter(|l| l.contains(",U"))
+                .all(|l| l.ends_with(",-1"))
+        );
 
         std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]
     fn representative_columns_mark_the_medoid_and_its_cosines() {
-        let dir = std::env::temp_dir().join(format!("oxidems_representative_test_{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!(
+            "oxidems_representative_test_{}",
+            std::process::id()
+        ));
         std::fs::create_dir_all(&dir).unwrap();
         let mgf = dir.join("reps.mgf");
-        std::fs::write(&mgf, UNKNOWN_CHARGE_MGF.replace("CHARGE=0\n", "CHARGE=1+\n").replace("TITLE=U2\nPEPMASS=300.0\n", "TITLE=U2\nPEPMASS=300.0\nCHARGE=1+\n")).unwrap();
+        std::fs::write(
+            &mgf,
+            UNKNOWN_CHARGE_MGF
+                .replace("CHARGE=0\n", "CHARGE=1+\n")
+                .replace(
+                    "TITLE=U2\nPEPMASS=300.0\n",
+                    "TITLE=U2\nPEPMASS=300.0\nCHARGE=1+\n",
+                ),
+        )
+        .unwrap();
         let out = dir.join("out.csv");
         for low_mem in [false, true] {
             let mut experiment = metabolomics_experiment();
             experiment.engine.representative_floor = Some(0.9);
             if low_mem {
-                experiment.ingest_file_low_mem(mgf.to_str().unwrap(), &dir.join("spill")).unwrap();
-                experiment.cluster_and_write_low_mem(out.to_str().unwrap()).unwrap();
+                experiment
+                    .ingest_file_low_mem(mgf.to_str().unwrap(), &dir.join("spill"))
+                    .unwrap();
+                experiment
+                    .cluster_and_write_low_mem(out.to_str().unwrap())
+                    .unwrap();
             } else {
                 experiment.ingest_file(mgf.to_str().unwrap());
                 experiment.prepare_clustering();
@@ -2341,7 +2482,10 @@ BEGIN IONS\nTITLE=U2\nPEPMASS=300.0\n100.0 1000\n150.0 800\n200.0 600\nEND IONS\
             }
             let csv = std::fs::read_to_string(&out).unwrap();
             let mut lines = csv.lines().filter(|l| !l.starts_with('#'));
-            assert_eq!(lines.next(), Some(format!("{RESULTS_CSV_COLUMNS}{REPRESENTATIVE_CSV_COLUMNS}").as_str()));
+            assert_eq!(
+                lines.next(),
+                Some(format!("{RESULTS_CSV_COLUMNS}{REPRESENTATIVE_CSV_COLUMNS}").as_str())
+            );
             let rows: Vec<Vec<&str>> = lines.map(|l| l.split(',').collect()).collect();
             // Four identical spectra: one cluster, one representative.
             assert_eq!(rows.len(), 4, "low_mem = {low_mem}");
@@ -2378,9 +2522,13 @@ BEGIN IONS\nTITLE=U2\nPEPMASS=300.0\n100.0 1000\n150.0 800\n200.0 600\nEND IONS\
         // Low-mem path
         let mut experiment = metabolomics_experiment();
         let spill = dir.join("spill");
-        experiment.ingest_file_low_mem(mgf.to_str().unwrap(), &spill).unwrap();
+        experiment
+            .ingest_file_low_mem(mgf.to_str().unwrap(), &spill)
+            .unwrap();
         let out = dir.join("low_mem.csv");
-        experiment.cluster_and_write_low_mem(out.to_str().unwrap()).unwrap();
+        experiment
+            .cluster_and_write_low_mem(out.to_str().unwrap())
+            .unwrap();
         let low_mem = normalize_clusters(data_rows(&std::fs::read_to_string(&out).unwrap()));
         assert_eq!(low_mem, normalize_clusters(expected_rows()));
 
