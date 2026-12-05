@@ -6,8 +6,8 @@
 //! chlorine M+2 peak is inside the window for "second 13C" on every spectrum, and
 //! the intensity guard (<= 1.5x the mono peak) does not save it either: 37Cl comes
 //! in at ~32%.
+use oxidems::annotation::{AnnotationWorkflowConfig, ClusterAnnotationWorkflow};
 use oxidems::io::mgf::MgfParser;
-use oxidems::sirius::{SiriusClusteringWorkflow, SiriusWorkflowConfig};
 use oxidems::spectrum::Peak;
 
 const D_CL: f64 = 1.99705;
@@ -47,7 +47,7 @@ fn main() {
         serde_json::from_str(&std::fs::read_to_string(truth_path).unwrap()).unwrap();
     let mut parser = MgfParser::default();
     let records = parser.parse_file(mgf_path).expect("mgf");
-    let wf = SiriusClusteringWorkflow::new(SiriusWorkflowConfig::default());
+    let wf = ClusterAnnotationWorkflow::new(AnnotationWorkflowConfig::default());
 
     let (mut spectra, mut before, mut after, mut lost_all) = (0usize, 0usize, 0usize, 0usize);
     for rec in &records {

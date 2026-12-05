@@ -1,4 +1,4 @@
-//! Tiered Structural Database Subsystem for CSI:FingerID.
+//! Tiered structure database for fingerprint-based structure search.
 //!
 //! Provides fast formula-indexed candidate structure retrieval with multi-tier scoping:
 //! - `BioMetabolites`: Curated biological metabolites & natural products (HMDB, ChEBI, COCONUT, MoNA)
@@ -8,8 +8,8 @@
 use super::dictionary::{BinaryFingerprint, FingerprintDictionary, MorganVocabulary};
 use super::predictor::PredictedFingerprint;
 use super::search::FingerprintSearcher;
-use crate::sirius::formula::Formula;
-use crate::sirius::workflow::CandidateStructureMatch;
+use crate::annotation::formula::Formula;
+use crate::annotation::workflow::CandidateStructureMatch;
 use rayon::prelude::*;
 use std::collections::HashMap;
 use std::fs::File;

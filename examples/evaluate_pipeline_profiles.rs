@@ -1,10 +1,10 @@
 //! Evaluate the application's exact profile implementations, with per-candidate diagnostics.
 //! Usage: evaluate_pipeline_profiles INPUT.mgf OUTPUT.jsonl [LIMIT=200]
-use oxidems::io::mgf::MgfParser;
-use oxidems::sirius::workflow::{
-    AnnotationProfile, SiriusClusteringWorkflow, SiriusWorkflowConfig,
+use oxidems::annotation::workflow::{
+    AnnotationProfile, AnnotationWorkflowConfig, ClusterAnnotationWorkflow,
 };
-use oxidems::sirius::{Adduct, Formula};
+use oxidems::annotation::{Adduct, Formula};
+use oxidems::io::mgf::MgfParser;
 use rayon::prelude::*;
 use std::io::Write;
 use std::time::Instant;
@@ -49,7 +49,7 @@ fn main() {
     let profiles = [AnnotationProfile::FastV1, AnnotationProfile::AccurateV1];
     let workflows: Vec<_> = profiles
         .iter()
-        .map(|&p| SiriusClusteringWorkflow::new(SiriusWorkflowConfig::for_profile(p)))
+        .map(|&p| ClusterAnnotationWorkflow::new(AnnotationWorkflowConfig::for_profile(p)))
         .collect();
     let results: Vec<_> = selected.par_iter().map(|(_, record, truth, mz)| {
         let negative = record.get_charge() < 0 || record.get_metadata("IONMODE").is_some_and(|s| s.eq_ignore_ascii_case("negative"));

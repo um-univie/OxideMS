@@ -1,9 +1,9 @@
-use oxidems::io::mgf::MgfParser;
-use oxidems::sirius::adduct::Adduct;
-use oxidems::sirius::fingerprint::{FingerprintPredictor, StructureDatabase};
-use oxidems::sirius::workflow::{
-    AdductSearchStrategy, SiriusClusteringWorkflow, SiriusWorkflowConfig, WorkflowPreset,
+use oxidems::annotation::adduct::Adduct;
+use oxidems::annotation::fingerprint::{FingerprintPredictor, StructureDatabase};
+use oxidems::annotation::workflow::{
+    AdductSearchStrategy, AnnotationWorkflowConfig, ClusterAnnotationWorkflow, WorkflowPreset,
 };
+use oxidems::io::mgf::MgfParser;
 use oxidems::workflow::MassTolerance;
 use std::path::Path;
 
@@ -34,7 +34,7 @@ fn main() {
         .parse_file("test_files/gnps_eval_100.mgf")
         .expect("Failed to parse GNPS MGF");
 
-    let base_config = SiriusWorkflowConfig {
+    let base_config = AnnotationWorkflowConfig {
         preset: WorkflowPreset::Metabolomics,
         tolerance: MassTolerance::Ppm(15.0),
         top_k_candidates: 3,
@@ -52,7 +52,7 @@ fn main() {
     cfg1.adduct = Adduct::protonated();
     cfg1.adduct_search_strategy = AdductSearchStrategy::Single(Adduct::protonated());
     cfg1.enable_halogens = false;
-    let wf1 = SiriusClusteringWorkflow::new(cfg1)
+    let wf1 = ClusterAnnotationWorkflow::new(cfg1)
         .with_fingerprint_predictor(predictor.clone())
         .with_structure_database(db.clone());
 
@@ -61,7 +61,7 @@ fn main() {
     cfg2.adduct = Adduct::protonated();
     cfg2.adduct_search_strategy = AdductSearchStrategy::Single(Adduct::protonated());
     cfg2.enable_halogens = true;
-    let wf2 = SiriusClusteringWorkflow::new(cfg2)
+    let wf2 = ClusterAnnotationWorkflow::new(cfg2)
         .with_fingerprint_predictor(predictor.clone())
         .with_structure_database(db.clone());
 
@@ -69,7 +69,7 @@ fn main() {
     let mut cfg3 = base_config.clone();
     cfg3.adduct_search_strategy = AdductSearchStrategy::AutoPositive;
     cfg3.enable_halogens = false;
-    let wf3 = SiriusClusteringWorkflow::new(cfg3)
+    let wf3 = ClusterAnnotationWorkflow::new(cfg3)
         .with_fingerprint_predictor(predictor.clone())
         .with_structure_database(db.clone());
 

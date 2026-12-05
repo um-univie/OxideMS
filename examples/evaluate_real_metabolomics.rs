@@ -3,12 +3,12 @@
 //! Evaluates authentic high-resolution tandem MS/MS spectra from GNPS / Thermo Orbitrap ID-X dataset
 //! against the 632k+ BioMetabolites and PubChem database.
 
-use oxidems::io::mgf::MgfParser;
-use oxidems::sirius::adduct::Adduct;
-use oxidems::sirius::fingerprint::{FingerprintPredictor, StructureDatabase};
-use oxidems::sirius::workflow::{
-    AdductSearchStrategy, SiriusClusteringWorkflow, SiriusWorkflowConfig, WorkflowPreset,
+use oxidems::annotation::adduct::Adduct;
+use oxidems::annotation::fingerprint::{FingerprintPredictor, StructureDatabase};
+use oxidems::annotation::workflow::{
+    AdductSearchStrategy, AnnotationWorkflowConfig, ClusterAnnotationWorkflow, WorkflowPreset,
 };
+use oxidems::io::mgf::MgfParser;
 use oxidems::workflow::MassTolerance;
 use rayon::prelude::*;
 use std::path::Path;
@@ -87,7 +87,7 @@ fn main() {
     );
 
     // 3. Configure Fast Pass ([M+H]+ / [M-H]-) and Multi-Adduct Fallback Workflows
-    let pos_fast_config = SiriusWorkflowConfig {
+    let pos_fast_config = AnnotationWorkflowConfig {
         preset: WorkflowPreset::Metabolomics,
         tolerance: MassTolerance::Ppm(15.0),
         top_k_candidates: 5,
@@ -112,22 +112,22 @@ fn main() {
     let mut neg_auto_config = neg_fast_config.clone();
     neg_auto_config.adduct_search_strategy = AdductSearchStrategy::AutoNegative;
 
-    let pos_fast_wf = SiriusClusteringWorkflow::new(pos_fast_config)
+    let pos_fast_wf = ClusterAnnotationWorkflow::new(pos_fast_config)
         .with_fingerprint_predictor(predictor.clone())
         .with_structure_database(db.clone())
         .with_compound_classification(true);
 
-    let neg_fast_wf = SiriusClusteringWorkflow::new(neg_fast_config)
+    let neg_fast_wf = ClusterAnnotationWorkflow::new(neg_fast_config)
         .with_fingerprint_predictor(predictor.clone())
         .with_structure_database(db.clone())
         .with_compound_classification(true);
 
-    let pos_auto_wf = SiriusClusteringWorkflow::new(pos_auto_config)
+    let pos_auto_wf = ClusterAnnotationWorkflow::new(pos_auto_config)
         .with_fingerprint_predictor(predictor.clone())
         .with_structure_database(db.clone())
         .with_compound_classification(true);
 
-    let neg_auto_wf = SiriusClusteringWorkflow::new(neg_auto_config)
+    let neg_auto_wf = ClusterAnnotationWorkflow::new(neg_auto_config)
         .with_fingerprint_predictor(predictor.clone())
         .with_structure_database(db.clone())
         .with_compound_classification(true);

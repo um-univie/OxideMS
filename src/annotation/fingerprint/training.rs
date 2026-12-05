@@ -16,8 +16,8 @@ use super::dictionary::{
 use super::features::{TOTAL_FEATURES, TreeFeatureExtractor};
 use super::predictor::{FingerprintPredictor, FingerprintResNet, PredictedFingerprint};
 use super::search::FingerprintSearcher;
-use crate::sirius::formula::Formula;
-use crate::sirius::solver::FragmentationTreeBuilder;
+use crate::annotation::formula::Formula;
+use crate::annotation::solver::FragmentationTreeBuilder;
 use crate::spectrum::Peak;
 use candle_core::{DType, Device, Module, Result as CandleResult, Tensor};
 use candle_nn::{Optimizer, VarBuilder, VarMap};

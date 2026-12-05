@@ -7,12 +7,12 @@
 //! Evaluated systematically across GNPS diverse standards (gnps_eval_100.mgf)
 //! and Orbitrap metabolomics (test2.mgf).
 
-use oxidems::io::mgf::MgfParser;
-use oxidems::sirius::adduct::Adduct;
-use oxidems::sirius::fingerprint::{FingerprintPredictor, StructureDatabase};
-use oxidems::sirius::workflow::{
-    AdductSearchStrategy, SiriusClusteringWorkflow, SiriusWorkflowConfig, WorkflowPreset,
+use oxidems::annotation::adduct::Adduct;
+use oxidems::annotation::fingerprint::{FingerprintPredictor, StructureDatabase};
+use oxidems::annotation::workflow::{
+    AdductSearchStrategy, AnnotationWorkflowConfig, ClusterAnnotationWorkflow, WorkflowPreset,
 };
+use oxidems::io::mgf::MgfParser;
 use oxidems::workflow::MassTolerance;
 use rayon::prelude::*;
 use std::path::Path;
@@ -31,8 +31,8 @@ struct MatrixStats {
 
 fn run_evaluation(
     name: &'static str,
-    pos_wf: &SiriusClusteringWorkflow,
-    neg_wf: &SiriusClusteringWorkflow,
+    pos_wf: &ClusterAnnotationWorkflow,
+    neg_wf: &ClusterAnnotationWorkflow,
     records: &[oxidems::spectrum::MassSpectralRecord],
 ) -> MatrixStats {
     let t_start = Instant::now();
@@ -152,7 +152,7 @@ fn main() {
         .collect();
 
     // 3. Base Configuration
-    let base_config = SiriusWorkflowConfig {
+    let base_config = AnnotationWorkflowConfig {
         preset: WorkflowPreset::Metabolomics,
         tolerance: MassTolerance::Ppm(15.0),
         top_k_candidates: 3,
@@ -198,10 +198,10 @@ fn main() {
         cfg_neg.adduct = Adduct::deprotonated();
         cfg_neg.adduct_search_strategy = AdductSearchStrategy::Single(Adduct::deprotonated());
 
-        let wf_pos = SiriusClusteringWorkflow::new(cfg_pos)
+        let wf_pos = ClusterAnnotationWorkflow::new(cfg_pos)
             .with_fingerprint_predictor(predictor.clone())
             .with_structure_database(db.clone());
-        let wf_neg = SiriusClusteringWorkflow::new(cfg_neg)
+        let wf_neg = ClusterAnnotationWorkflow::new(cfg_neg)
             .with_fingerprint_predictor(predictor.clone())
             .with_structure_database(db.clone());
 
@@ -235,10 +235,10 @@ fn main() {
         cfg_neg.adduct = Adduct::deprotonated();
         cfg_neg.adduct_search_strategy = AdductSearchStrategy::Single(Adduct::deprotonated());
 
-        let wf_pos = SiriusClusteringWorkflow::new(cfg_pos)
+        let wf_pos = ClusterAnnotationWorkflow::new(cfg_pos)
             .with_fingerprint_predictor(predictor.clone())
             .with_structure_database(db.clone());
-        let wf_neg = SiriusClusteringWorkflow::new(cfg_neg)
+        let wf_neg = ClusterAnnotationWorkflow::new(cfg_neg)
             .with_fingerprint_predictor(predictor.clone())
             .with_structure_database(db.clone());
 
@@ -270,10 +270,10 @@ fn main() {
         let mut cfg_neg = cfg_pos.clone();
         cfg_neg.adduct_search_strategy = AdductSearchStrategy::AutoNegative;
 
-        let wf_pos = SiriusClusteringWorkflow::new(cfg_pos)
+        let wf_pos = ClusterAnnotationWorkflow::new(cfg_pos)
             .with_fingerprint_predictor(predictor.clone())
             .with_structure_database(db.clone());
-        let wf_neg = SiriusClusteringWorkflow::new(cfg_neg)
+        let wf_neg = ClusterAnnotationWorkflow::new(cfg_neg)
             .with_fingerprint_predictor(predictor.clone())
             .with_structure_database(db.clone());
 
@@ -300,10 +300,10 @@ fn main() {
         let mut cfg_neg = cfg_pos.clone();
         cfg_neg.adduct_search_strategy = AdductSearchStrategy::AutoNegative;
 
-        let wf_pos = SiriusClusteringWorkflow::new(cfg_pos)
+        let wf_pos = ClusterAnnotationWorkflow::new(cfg_pos)
             .with_fingerprint_predictor(predictor.clone())
             .with_structure_database(db.clone());
-        let wf_neg = SiriusClusteringWorkflow::new(cfg_neg)
+        let wf_neg = ClusterAnnotationWorkflow::new(cfg_neg)
             .with_fingerprint_predictor(predictor.clone())
             .with_structure_database(db.clone());
 
@@ -362,10 +362,10 @@ fn main() {
         cfg_neg.adduct = Adduct::deprotonated();
         cfg_neg.adduct_search_strategy = AdductSearchStrategy::Single(Adduct::deprotonated());
 
-        let wf_pos = SiriusClusteringWorkflow::new(cfg_pos)
+        let wf_pos = ClusterAnnotationWorkflow::new(cfg_pos)
             .with_fingerprint_predictor(predictor.clone())
             .with_structure_database(db.clone());
-        let wf_neg = SiriusClusteringWorkflow::new(cfg_neg)
+        let wf_neg = ClusterAnnotationWorkflow::new(cfg_neg)
             .with_fingerprint_predictor(predictor.clone())
             .with_structure_database(db.clone());
 
@@ -397,10 +397,10 @@ fn main() {
         let mut cfg_neg = cfg_pos.clone();
         cfg_neg.adduct_search_strategy = AdductSearchStrategy::AutoNegative;
 
-        let wf_pos = SiriusClusteringWorkflow::new(cfg_pos)
+        let wf_pos = ClusterAnnotationWorkflow::new(cfg_pos)
             .with_fingerprint_predictor(predictor.clone())
             .with_structure_database(db.clone());
-        let wf_neg = SiriusClusteringWorkflow::new(cfg_neg)
+        let wf_neg = ClusterAnnotationWorkflow::new(cfg_neg)
             .with_fingerprint_predictor(predictor.clone())
             .with_structure_database(db.clone());
 

@@ -14,12 +14,12 @@
 //! Usage:
 //!   evaluate_casmi --model M --solutions S.csv --candidates DIR --spectra DIR [--polarity positive] [--oracle-formula]
 
-use oxidems::sirius::fingerprint::{
+use oxidems::annotation::fingerprint::{
     BinaryFingerprint, FingerprintPredictor, FingerprintSearcher, StructureCandidate,
     TreeFeatureExtractor,
 };
-use oxidems::sirius::{
-    Adduct, Formula, FragmentationTreeBuilder, SiriusClusteringWorkflow, TreeSolverConfig,
+use oxidems::annotation::{
+    Adduct, ClusterAnnotationWorkflow, Formula, FragmentationTreeBuilder, TreeSolverConfig,
 };
 use oxidems::spectrum::Peak;
 use oxidems::workflow::MassTolerance;
@@ -327,12 +327,12 @@ fn main() {
         };
     // Only score challenges whose answer structure is NOT in this manifest — for
     // measuring a model on compounds it genuinely never trained on.
-    let require_unseen: Option<oxidems::sirius::fingerprint::DatasetManifest> = args
+    let require_unseen: Option<oxidems::annotation::fingerprint::DatasetManifest> = args
         .iter()
         .position(|a| a == "--require-unseen")
         .and_then(|i| args.get(i + 1))
         .map(|p| {
-            oxidems::sirius::fingerprint::DatasetManifest::load(p)
+            oxidems::annotation::fingerprint::DatasetManifest::load(p)
                 .expect("--require-unseen manifest")
         });
 
@@ -359,7 +359,7 @@ fn main() {
     let searcher = match &predictor {
         Some(p) => FingerprintSearcher::for_predictor(p),
         None => {
-            FingerprintSearcher::new(oxidems::sirius::fingerprint::FingerprintDictionary::new())
+            FingerprintSearcher::new(oxidems::annotation::fingerprint::FingerprintDictionary::new())
         }
     };
     let layout = searcher.dictionary().clone();
@@ -370,12 +370,14 @@ fn main() {
         .position(|a| a == "--max-peaks")
         .and_then(|i| args.get(i + 1))
         .and_then(|v| v.parse().ok())
-        .unwrap_or_else(|| oxidems::sirius::SiriusWorkflowConfig::default().max_peaks_per_tree);
+        .unwrap_or_else(|| {
+            oxidems::annotation::AnnotationWorkflowConfig::default().max_peaks_per_tree
+        });
     let match_export_peaks = args.iter().any(|a| a == "--match-export-peaks");
     let workflow = {
-        let mut cfg = oxidems::sirius::SiriusWorkflowConfig::default();
+        let mut cfg = oxidems::annotation::AnnotationWorkflowConfig::default();
         cfg.max_peaks_per_tree = max_peaks;
-        SiriusClusteringWorkflow::new(cfg)
+        ClusterAnnotationWorkflow::new(cfg)
     };
     let extractor = TreeFeatureExtractor::new();
 
@@ -539,7 +541,7 @@ fn main() {
                     continue;
                 }
                 if let Some(sink) = &graph_sink {
-                    let (gn, ge, gf) = oxidems::sirius::fingerprint::tree_graph(&tree, 1);
+                    let (gn, ge, gf) = oxidems::annotation::fingerprint::tree_graph(&tree, 1);
                     let line = serde_json::json!({
                         "challenge": sol.challenge,
                         "formula": formula.to_string(),
@@ -560,7 +562,7 @@ fn main() {
                 // both are scored by identical retrieval code.
                 let mut predicted =
                     match external_fp.get(&(sol.challenge.clone(), formula.to_string())) {
-                        Some(p) => oxidems::sirius::fingerprint::PredictedFingerprint {
+                        Some(p) => oxidems::annotation::fingerprint::PredictedFingerprint {
                             probabilities: p.clone(),
                         },
                         None => predictor

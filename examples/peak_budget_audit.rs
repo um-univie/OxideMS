@@ -8,7 +8,7 @@
 //!
 //! Usage: peak_budget_audit [--limit N] [--max-peaks M] [--ppm P]
 
-use oxidems::sirius::{
+use oxidems::annotation::{
     Adduct, Formula, FragmentationTreeBuilder, SpectrumAnnotator, TreeSolverConfig,
 };
 use oxidems::spectrum::Peak;

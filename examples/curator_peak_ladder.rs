@@ -20,10 +20,10 @@
 //! E -> F is a solver/objective question; B -> E is a decomposition question;
 //! anything failing B is not ours to fix. Usage mirrors `fragment_precision`.
 
-use oxidems::io::mgf::MgfParser;
-use oxidems::sirius::{
+use oxidems::annotation::{
     Adduct, Element, Formula, FragmentationTreeBuilder, SolverKind, TreeSolverConfig,
 };
+use oxidems::io::mgf::MgfParser;
 use oxidems::spectrum::Peak;
 use oxidems::workflow::MassTolerance;
 use std::str::FromStr;

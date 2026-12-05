@@ -20,11 +20,11 @@
 //! Usage:
 //!   score_sirius_tree <compare_out_dir>   (needs ours/*.json and sirius_trees.json)
 
-use oxidems::sirius::rules::LossGate;
-use oxidems::sirius::sirius_scoring::{
+use oxidems::annotation::rules::LossGate;
+use oxidems::annotation::tree_scoring::{
     edge_score, mass_deviation_score, root_loss_score, vertex_score,
 };
-use oxidems::sirius::{Adduct, ChemicalRules, Formula};
+use oxidems::annotation::{Adduct, ChemicalRules, Formula};
 use std::collections::HashMap;
 use std::fs;
 use std::str::FromStr;
