@@ -21,10 +21,10 @@ The library targets large-scale experiments — hundreds of MGF files, millions 
 
 ```toml
 [dependencies]
-oxidems = "0.2"
+oxidems = "0.3"
 
 # GPU-accelerated similarity:
-# oxidems = { version = "0.2", features = ["gpu"] }
+# oxidems = { version = "0.3", features = ["gpu"] }
 ```
 
 The default `annotation` feature builds the compound annotation stack
@@ -32,7 +32,7 @@ The default `annotation` feature builds the compound annotation stack
 classes), which pulls in candle, good_lp and `oxidane`. Clustering-only users should turn it off:
 
 ```toml
-oxidems = { version = "0.2", default-features = false }
+oxidems = { version = "0.3", default-features = false }
 ```
 
 ## Command-line tool
