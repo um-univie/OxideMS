@@ -515,7 +515,7 @@ fn compute_tree_depth(tree: &FragmentationTree) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::sirius::tree::{FragmentationTree, TreeEdge, TreeNode};
+    use crate::annotation::tree::{FragmentationTree, TreeEdge, TreeNode};
 
     fn make_test_tree() -> FragmentationTree {
         let root_formula = Formula::chnops(8, 10, 4, 2, 0, 0);
@@ -642,7 +642,7 @@ mod tests {
 /// Edge features (16): 12 element counts of the neutral loss, loss mass / 500,
 /// mass error in mDa, is-common-loss, edge score / 10.
 pub fn tree_graph(
-    tree: &crate::sirius::tree::FragmentationTree,
+    tree: &crate::annotation::tree::FragmentationTree,
     charge: i8,
 ) -> (Vec<Vec<f32>>, Vec<(usize, usize)>, Vec<Vec<f32>>) {
     let mut nodes = Vec::with_capacity(tree.nodes.len());

@@ -18,8 +18,8 @@
 // LICENSES/GPL-3.0-or-later.txt in the repository root, and ATTRIBUTION.md.
 
 use super::adduct::Adduct;
-use super::annotation::{AnnotatedPeak, SpectrumAnnotator};
 use super::formula::Formula;
+use super::peak_annotation::{AnnotatedPeak, SpectrumAnnotator};
 use super::rules::{ChemicalRules, LossGate};
 use super::scoring::FormulaScorer;
 use super::tree::{FragmentationTree, TreeEdge, TreeNode};
@@ -522,7 +522,7 @@ impl FragmentationTreeBuilder {
     ) -> f64 {
         if self.config.use_isotopes && ms1_peaks.len() >= 2 {
             if self.config.scoring == ScoringModel::Sirius {
-                super::sirius_scoring::isotope_score(
+                super::tree_scoring::isotope_score(
                     precursor_formula,
                     ms1_peaks,
                     precursor_mz,
@@ -1048,7 +1048,7 @@ impl FragmentationTreeBuilder {
         let root_prior = self.scorer.score_prior(precursor_formula);
         let root_neutral = adduct.ion_mz_to_neutral_mass(precursor_mz);
         let root_mass_score = if sirius {
-            super::sirius_scoring::mass_deviation_score(
+            super::tree_scoring::mass_deviation_score(
                 predicted_precursor_mz - precursor_mz,
                 sirius_sd(precursor_mz),
             )
@@ -1057,7 +1057,7 @@ impl FragmentationTreeBuilder {
                 .score_mass_accuracy(predicted_precursor_mz, precursor_mz)
         };
         let root_weight = if sirius {
-            super::sirius_scoring::vertex_score(
+            super::tree_scoring::vertex_score(
                 precursor_formula,
                 precursor_formula.exact_mass(),
                 root_mass_score,
@@ -1107,7 +1107,7 @@ impl FragmentationTreeBuilder {
         for ap in annotated_peaks {
             // One peak, one noise score — shared by every formula that explains it.
             let peak_noise = match self.config.peak_noise_median {
-                Some(median) => super::sirius_scoring::peak_is_noise_score(
+                Some(median) => super::tree_scoring::peak_is_noise_score(
                     ap.relative_intensity as f64,
                     max_rel,
                     median,
@@ -1118,7 +1118,7 @@ impl FragmentationTreeBuilder {
                 let vertex_weight = if sirius {
                     // No intensity term (SIRIUS's objective has none); the fixed
                     // tree-size bonus stands in for the adaptive noise floor.
-                    let md = super::sirius_scoring::mass_deviation_score(
+                    let md = super::tree_scoring::mass_deviation_score(
                         cand.mass_error_da,
                         sirius_sd(ap.mz),
                     );
@@ -1126,8 +1126,8 @@ impl FragmentationTreeBuilder {
                     // the precursor down to this fragment.
                     let root_loss = precursor_formula
                         .checked_sub(&cand.formula)
-                        .map_or(0.0, |l| super::sirius_scoring::root_loss_score(&l));
-                    super::sirius_scoring::vertex_score(
+                        .map_or(0.0, |l| super::tree_scoring::root_loss_score(&l));
+                    super::tree_scoring::vertex_score(
                         &cand.formula,
                         cand.formula.exact_mass(),
                         md,
@@ -1225,7 +1225,7 @@ impl FragmentationTreeBuilder {
                     // carries is chemical plausibility.
                     let is_common = self.annotator.is_common_loss(&loss_f);
                     let edge_weight = if sirius {
-                        super::sirius_scoring::edge_score(&loss_f, loss_mass)
+                        super::tree_scoring::edge_score(&loss_f, loss_mass)
                     } else {
                         let loss_score = self.annotator.score_loss(&loss_f);
                         // The learned model scores every loss by its observed

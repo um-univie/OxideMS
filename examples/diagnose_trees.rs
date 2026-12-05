@@ -9,8 +9,8 @@
 //!
 //! Usage: `diagnose_trees <spectra.mgf> [--max-peaks N] [--ppm P]`
 
-use oxidems::sirius::fingerprint::morgan_identifiers;
-use oxidems::sirius::{Adduct, Formula, FragmentationTreeBuilder, TreeSolverConfig};
+use oxidems::annotation::fingerprint::morgan_identifiers;
+use oxidems::annotation::{Adduct, Formula, FragmentationTreeBuilder, TreeSolverConfig};
 use oxidems::spectrum::Peak;
 use oxidems::workflow::MassTolerance;
 
@@ -136,7 +136,7 @@ struct TreeStat {
 }
 
 fn rdbe(f: &Formula) -> f64 {
-    use oxidems::sirius::element::Element;
+    use oxidems::annotation::element::Element;
     let c = f.get(Element::C) as f64;
     let h = f.get(Element::H) as f64;
     let n = f.get(Element::N) as f64;

@@ -1,4 +1,4 @@
-//! CANOPUS Compound Classification from Molecular Fingerprints.
+//! Compound classification from molecular fingerprints.
 //!
 //! Predicts ClassyFire chemical classes, superclasses, and subclasses directly
 //! from predicted molecular fingerprint probability vectors.
@@ -6,7 +6,7 @@
 use super::ontology::{
     CLASSYFIRE_TAXONOMY, ClassyFireNode, TaxonomyLevel, find_node_by_chemont_id, get_children_of,
 };
-use crate::sirius::fingerprint::predictor::PredictedFingerprint;
+use crate::annotation::fingerprint::predictor::PredictedFingerprint;
 
 /// A single predicted ClassyFire taxonomic hit with its posterior probability and metadata.
 #[derive(Debug, Clone, PartialEq)]
@@ -40,26 +40,26 @@ pub struct CompoundClassification {
     pub all_hits: Vec<ClassyFireHit>,
 }
 
-/// High-performance CANOPUS ClassyFire chemical taxonomy classifier.
+/// ClassyFire chemical taxonomy classifier.
 #[derive(Debug, Clone)]
-pub struct CanopusClassifier {
+pub struct CompoundClassifier {
     /// Probability threshold for reporting positive class assignments (default: 0.50)
     pub threshold: f32,
 }
 
-impl Default for CanopusClassifier {
+impl Default for CompoundClassifier {
     fn default() -> Self {
         Self::new()
     }
 }
 
-impl CanopusClassifier {
-    /// Creates a new CANOPUS classifier with the default probability threshold (0.50).
+impl CompoundClassifier {
+    /// Creates a new classifier with the default probability threshold (0.50).
     pub fn new() -> Self {
         Self { threshold: 0.50 }
     }
 
-    /// Creates a new CANOPUS classifier with a custom reporting threshold.
+    /// Creates a new classifier with a custom reporting threshold.
     pub fn with_threshold(threshold: f32) -> Self {
         Self { threshold }
     }
@@ -198,8 +198,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_canopus_flavonoid_classification() {
-        let classifier = CanopusClassifier::new();
+    fn test_compound_class_flavonoid_classification() {
+        let classifier = CompoundClassifier::new();
 
         // Create a synthetic fingerprint with strong Flavonoid bits (MACCS 144, 145, 139, 131, 129)
         let mut probs = vec![0.05f32; 2214];
@@ -225,8 +225,8 @@ mod tests {
     }
 
     #[test]
-    fn test_canopus_lipid_classification() {
-        let classifier = CanopusClassifier::new();
+    fn test_compound_class_lipid_classification() {
+        let classifier = CompoundClassifier::new();
 
         // Create a synthetic fingerprint with strong fatty acyl aliphatic bits (MACCS 154, 158, 160, 141)
         let mut probs = vec![0.05f32; 2214];

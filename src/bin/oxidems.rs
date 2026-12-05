@@ -44,7 +44,7 @@ enum Command {
         ms_level: u8,
     },
     /// List molecular formulas matching a mass.
-    #[cfg(feature = "sirius")]
+    #[cfg(feature = "annotation")]
     Formula {
         /// Ion m/z (or the neutral mass with --neutral).
         mass: f64,
@@ -66,11 +66,11 @@ enum Command {
     },
     /// Rank molecular formulas for each MS/MS spectrum by fragmentation-tree
     /// score and write the best candidates as CSV.
-    #[cfg(feature = "sirius")]
+    #[cfg(feature = "annotation")]
     Annotate(AnnotateArgs),
 }
 
-#[cfg(feature = "sirius")]
+#[cfg(feature = "annotation")]
 #[derive(clap::Args)]
 struct AnnotateArgs {
     /// Input file (MGF or mzML).
@@ -107,7 +107,7 @@ struct AnnotateArgs {
     limit: Option<usize>,
 }
 
-#[cfg(feature = "sirius")]
+#[cfg(feature = "annotation")]
 #[derive(Clone, Copy, clap::ValueEnum)]
 enum Solver {
     /// Exact maximum colorful subtree (integer program).
@@ -118,7 +118,7 @@ enum Solver {
     CriticalPath,
 }
 
-#[cfg(feature = "sirius")]
+#[cfg(feature = "annotation")]
 #[derive(Clone, Copy, clap::ValueEnum)]
 enum Elements {
     /// C, H, N, O
@@ -139,7 +139,7 @@ fn main() -> ExitCode {
             output,
             ms_level,
         } => convert(&input, &output, ms_level),
-        #[cfg(feature = "sirius")]
+        #[cfg(feature = "annotation")]
         Command::Formula {
             mass,
             adduct,
@@ -148,7 +148,7 @@ fn main() -> ExitCode {
             elements,
             top,
         } => annotation::formula(mass, &adduct, neutral, ppm, elements, top),
-        #[cfg(feature = "sirius")]
+        #[cfg(feature = "annotation")]
         Command::Annotate(args) => annotation::annotate(&args),
     };
     match result {
@@ -307,12 +307,12 @@ fn convert(input: &Path, output: &Path, ms_level: u8) -> io::Result<()> {
     Ok(())
 }
 
-#[cfg(feature = "sirius")]
+#[cfg(feature = "annotation")]
 mod annotation {
     use super::*;
-    use oxidems::sirius::{
-        Adduct, ChemicalRules, Formula, FormulaGenerator, FragmentationTreeBuilder,
-        SiriusClusteringWorkflow, SiriusWorkflowConfig, SolverKind, TreeSolverConfig,
+    use oxidems::annotation::{
+        Adduct, AnnotationWorkflowConfig, ChemicalRules, ClusterAnnotationWorkflow, Formula,
+        FormulaGenerator, FragmentationTreeBuilder, SolverKind, TreeSolverConfig,
     };
     use oxidems::workflow::MassTolerance;
     use rayon::prelude::*;
@@ -413,10 +413,10 @@ mod annotation {
         let fallback = args.adduct.as_deref().map(parse_adduct).transpose()?;
         // The library's peak preprocessing (PeakPreprocessing::Simple: relative
         // intensity floor, precursor ceiling, top-N by intensity, dedupe).
-        let preprocessor = SiriusClusteringWorkflow::new(SiriusWorkflowConfig {
+        let preprocessor = ClusterAnnotationWorkflow::new(AnnotationWorkflowConfig {
             max_peaks_per_tree: args.max_peaks,
             tolerance,
-            ..SiriusWorkflowConfig::default()
+            ..AnnotationWorkflowConfig::default()
         });
         let solver = match args.solver {
             Solver::Ilp => SolverKind::Ilp,

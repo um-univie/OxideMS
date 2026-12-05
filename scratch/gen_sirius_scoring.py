@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Emit src/sirius/sirius_scoring_tables.rs from SIRIUS's default profile.
+"""Emit src/annotation/tree_scoring_tables.rs from SIRIUS's default profile.
 
 The parameter tables (loss / fragment score dictionaries, radical and
 strange-element whitelists) are empirically-learned data distributed in the
@@ -10,7 +10,7 @@ into Rust `static` tables; the generated file is distributed under the
 LGPL-3.0-or-later like the file it comes from. The scoring logic that consumes
 them (`sirius_scoring.rs`) is ported from SIRIUS too. See ATTRIBUTION.md.
 
-    python3 scratch/gen_sirius_scoring.py > src/sirius/sirius_scoring_tables.rs
+    python3 scratch/gen_sirius_scoring.py > src/annotation/tree_scoring_tables.rs
 """
 import json
 import re

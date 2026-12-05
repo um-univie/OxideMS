@@ -6,7 +6,7 @@
 //! and optimal MAP fragmentation trees.
 
 use super::adduct::Adduct;
-use super::canopus::{CanopusClassifier, CompoundClassification};
+use super::compound_class::{CompoundClassification, CompoundClassifier};
 use super::element::{ALL_ELEMENTS, Element};
 use super::fingerprint::{
     DatabaseScope, DatabaseStructure, FingerprintDictionary, FingerprintPredictor,
@@ -109,13 +109,13 @@ pub struct AnnotatedFormulaCandidate {
     pub total_peaks: usize,
     pub tree: FragmentationTree,
     pub predicted_fingerprint: Option<super::fingerprint::PredictedFingerprint>,
-    pub classification: Option<super::canopus::CompoundClassification>,
+    pub classification: Option<super::compound_class::CompoundClassification>,
     pub structural_candidates: Vec<CandidateStructureMatch>,
 }
 
 /// Comprehensive annotation results for a single spectral cluster or consensus spectrum.
 #[derive(Debug, Clone)]
-pub struct SiriusClusterAnnotation {
+pub struct ClusterAnnotation {
     pub cluster_id: usize,
     pub member_count: usize,
     pub precursor_mz: f64,
@@ -145,7 +145,7 @@ impl AnnotatedFormulaCandidate {
     }
 }
 
-impl SiriusClusterAnnotation {
+impl ClusterAnnotation {
     /// Returns the top-1 ranked formula candidate, if any.
     pub fn top_candidate(&self) -> Option<&AnnotatedFormulaCandidate> {
         self.top_candidates.first()
@@ -185,8 +185,8 @@ impl SiriusClusterAnnotation {
 
 /// Summary report of an end-to-end workflow execution.
 #[derive(Debug, Clone)]
-pub struct SiriusWorkflowResult {
-    pub annotations: Vec<SiriusClusterAnnotation>,
+pub struct AnnotationWorkflowResult {
+    pub annotations: Vec<ClusterAnnotation>,
     pub total_spectra_ingested: usize,
     pub total_clusters_formed: usize,
     pub total_annotated_clusters: usize,
@@ -222,7 +222,7 @@ impl AnnotationProfile {
     }
 }
 
-impl SiriusWorkflowConfig {
+impl AnnotationWorkflowConfig {
     pub fn for_profile(profile: AnnotationProfile) -> Self {
         Self {
             tolerance: MassTolerance::Ppm(10.0),
@@ -286,7 +286,7 @@ pub enum DeisotopeMode {
 
 /// Configuration options for the integrated clustering and SIRIUS annotation workflow.
 #[derive(Debug, Clone)]
-pub struct SiriusWorkflowConfig {
+pub struct AnnotationWorkflowConfig {
     pub preset: WorkflowPreset,
     pub tolerance: MassTolerance,
     pub adduct: Adduct,
@@ -315,7 +315,7 @@ pub struct SiriusWorkflowConfig {
     pub enable_halogens: bool,
 }
 
-impl Default for SiriusWorkflowConfig {
+impl Default for AnnotationWorkflowConfig {
     fn default() -> Self {
         Self {
             preset: WorkflowPreset::Metabolomics,
@@ -347,8 +347,8 @@ impl Default for SiriusWorkflowConfig {
 }
 
 /// Integrated Spectral Clustering & SIRIUS Molecular Formula Annotation Workflow.
-pub struct SiriusClusteringWorkflow {
-    pub config: SiriusWorkflowConfig,
+pub struct ClusterAnnotationWorkflow {
+    pub config: AnnotationWorkflowConfig,
     pub gen_chno: FormulaGenerator<4>,
     pub gen_chnos: FormulaGenerator<5>,
     pub gen_chnops: FormulaGenerator<6>,
@@ -356,20 +356,20 @@ pub struct SiriusClusteringWorkflow {
     pub tree_builder: FragmentationTreeBuilder,
     pub scorer: FormulaScorer,
     pub fingerprint_predictor: Option<FingerprintPredictor>,
-    pub canopus_classifier: CanopusClassifier,
+    pub compound_classifier: CompoundClassifier,
     pub structure_database: Option<Arc<StructureDatabase>>,
     pub fingerprint_searcher: FingerprintSearcher,
 }
 
-impl Default for SiriusClusteringWorkflow {
+impl Default for ClusterAnnotationWorkflow {
     fn default() -> Self {
-        Self::new(SiriusWorkflowConfig::default())
+        Self::new(AnnotationWorkflowConfig::default())
     }
 }
 
-impl SiriusClusteringWorkflow {
+impl ClusterAnnotationWorkflow {
     /// Creates a new workflow instance with the specified configuration.
-    pub fn new(config: SiriusWorkflowConfig) -> Self {
+    pub fn new(config: AnnotationWorkflowConfig) -> Self {
         let tree_config = TreeSolverConfig {
             tolerance: config.tolerance,
             adduct: config.adduct.clone(),
@@ -404,7 +404,7 @@ impl SiriusClusteringWorkflow {
             tree_builder: FragmentationTreeBuilder::new(tree_config),
             scorer: FormulaScorer::new(ppm, 0.05),
             fingerprint_predictor: predictor,
-            canopus_classifier: CanopusClassifier::new(),
+            compound_classifier: CompoundClassifier::new(),
             structure_database: db,
             fingerprint_searcher: searcher,
             config,
@@ -417,7 +417,7 @@ impl SiriusClusteringWorkflow {
         self
     }
 
-    /// Sets a preloaded CSI:FingerID fingerprint predictor.
+    /// Sets a preloaded fingerprint predictor.
     pub fn with_fingerprint_predictor(mut self, predictor: FingerprintPredictor) -> Self {
         self.config.enable_fingerprint_prediction = true;
         self.fingerprint_searcher = Self::searcher_for(Some(&predictor));
@@ -458,13 +458,13 @@ impl SiriusClusteringWorkflow {
         self
     }
 
-    /// Enables or disables CANOPUS ClassyFire compound classification.
+    /// Enables or disables ClassyFire compound classification.
     pub fn with_compound_classification(mut self, enable: bool) -> Self {
         self.config.enable_compound_classification = enable;
         self
     }
 
-    /// Loads CSI:FingerID model weights from a specified binary `.oxfp` path.
+    /// Loads fingerprint model weights from a specified binary `.oxfp` path.
     pub fn with_fingerprint_model_path<P: AsRef<Path>>(mut self, path: P) -> io::Result<Self> {
         let p = path.as_ref();
         let predictor = FingerprintPredictor::load_from_file(p)?;
@@ -556,7 +556,7 @@ impl SiriusClusteringWorkflow {
     }
 
     /// Executes the full workflow on an mzML or MGF file.
-    pub fn run_on_file<P: AsRef<Path>>(&self, path: P) -> io::Result<SiriusWorkflowResult> {
+    pub fn run_on_file<P: AsRef<Path>>(&self, path: P) -> io::Result<AnnotationWorkflowResult> {
         let t_start = Instant::now();
         let path_str = path.as_ref().to_string_lossy().to_string();
 
@@ -575,7 +575,7 @@ impl SiriusClusteringWorkflow {
         let total_ingested = experiment.total_spectra_ingested;
 
         if total_ingested == 0 {
-            return Ok(SiriusWorkflowResult {
+            return Ok(AnnotationWorkflowResult {
                 annotations: Vec::new(),
                 total_spectra_ingested: 0,
                 total_clusters_formed: 0,
@@ -591,7 +591,7 @@ impl SiriusClusteringWorkflow {
         let total_clusters = clusters.num_clusters();
 
         // 3. Annotate clusters in parallel across all CPU cores
-        let annotations: Vec<SiriusClusterAnnotation> = clusters
+        let annotations: Vec<ClusterAnnotation> = clusters
             .iter()
             .enumerate()
             .par_bridge()
@@ -609,7 +609,7 @@ impl SiriusClusteringWorkflow {
         };
 
         let total_annotated = annotations.len();
-        Ok(SiriusWorkflowResult {
+        Ok(AnnotationWorkflowResult {
             annotations,
             total_spectra_ingested: total_ingested,
             total_clusters_formed: total_clusters,
@@ -625,7 +625,7 @@ impl SiriusClusteringWorkflow {
         experiment: &SpectralExperiment,
         cluster_id: usize,
         members: &[usize],
-    ) -> Option<SiriusClusterAnnotation> {
+    ) -> Option<ClusterAnnotation> {
         let first_id = *members.first()?;
         let meta = experiment.metadata.get(first_id)?;
 
@@ -800,7 +800,7 @@ impl SiriusClusteringWorkflow {
                 .collect()
         };
 
-        Some(SiriusClusterAnnotation {
+        Some(ClusterAnnotation {
             cluster_id,
             member_count: members.len(),
             precursor_mz,
@@ -1221,7 +1221,7 @@ impl SiriusClusteringWorkflow {
                     let features = extractor.extract(&tree);
                     let mut pred_fp = predictor.predict(&features.features);
                     let class = if self.config.enable_compound_classification {
-                        Some(self.canopus_classifier.classify(&pred_fp))
+                        Some(self.compound_classifier.classify(&pred_fp))
                     } else {
                         None
                     };
@@ -1287,7 +1287,7 @@ impl SiriusClusteringWorkflow {
         record: &MassSpectralRecord,
         precursor_mz: f64,
         ms1_envelope: Option<&[Peak]>,
-    ) -> Option<SiriusClusterAnnotation> {
+    ) -> Option<ClusterAnnotation> {
         let charge = record.get_charge();
 
         if charge == 0
@@ -1412,7 +1412,7 @@ impl SiriusClusteringWorkflow {
             });
         let neutral_mass = selected_adduct.ion_mz_to_neutral_mass(precursor_mz);
 
-        Some(SiriusClusterAnnotation {
+        Some(ClusterAnnotation {
             cluster_id: 0,
             member_count: 1,
             precursor_mz,

@@ -21,18 +21,18 @@ The library targets large-scale experiments — hundreds of MGF files, millions 
 
 ```toml
 [dependencies]
-oxidems = "0.2"
+oxidems = "0.3"
 
 # GPU-accelerated similarity:
-# oxidems = { version = "0.2", features = ["gpu"] }
+# oxidems = { version = "0.3", features = ["gpu"] }
 ```
 
-The default `sirius` feature builds the SIRIUS-style annotation stack
-(`oxidems::sirius`), which pulls in candle, good_lp and
-`oxidane`. Clustering-only users should turn it off:
+The default `annotation` feature builds the compound annotation stack
+(`oxidems::annotation`: fragmentation trees, fingerprint prediction, compound
+classes), which pulls in candle, good_lp and `oxidane`. Clustering-only users should turn it off:
 
 ```toml
-oxidems = { version = "0.2", default-features = false }
+oxidems = { version = "0.3", default-features = false }
 ```
 
 ## Command-line tool
@@ -321,8 +321,8 @@ Available plots:
 ## License
 
 OxideMS is MIT-licensed (see [LICENSE](LICENSE)), except four files in
-`src/sirius/` that are ported from SIRIUS and are licensed under the
-LGPL-3.0-or-later. They are only compiled with the `sirius` feature (on by
+`src/annotation/` that are ported from SIRIUS and are licensed under the
+LGPL-3.0-or-later. They are only compiled with the `annotation` feature (on by
 default); RedshiftMS and other clustering-only users who disable it build
 nothing but MIT code. [ATTRIBUTION.md](ATTRIBUTION.md) lists them along with all
 other third-party attributions.

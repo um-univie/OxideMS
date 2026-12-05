@@ -12,7 +12,7 @@
 //! `LossModel::score`.
 //!
 //! Regenerate: `cargo run --release --example build_loss_table -- <ALL_GNPS.mgf>`
-//! then `python3 scratch/gen_loss_model.py > src/sirius/loss_model.rs`.
+//! then `python3 scratch/gen_loss_model.py > src/annotation/loss_model.rs`.
 
 /// Neutral-loss bonuses for positive-mode [M+H] fragmentation.
 pub(crate) static LOSS_SCORES_POSITIVE: &[(&str, f64)] = &[

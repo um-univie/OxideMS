@@ -1,7 +1,7 @@
 //! Report what a structure database actually contains, so retrieval numbers can be
 //! read against the size of the haystack they were measured in.
 
-use oxidems::sirius::fingerprint::StructureDatabase;
+use oxidems::annotation::fingerprint::StructureDatabase;
 use std::io::Write;
 
 fn main() {

@@ -5,7 +5,7 @@
 //!   cargo run --release --example build_casmi_exclusion -- \
 //!     scratch/casmi/raw/solutions_casmi2016_cat2and3.csv scratch/casmi/casmi2016_exclude.manifest
 
-use oxidems::sirius::fingerprint::DatasetManifest;
+use oxidems::annotation::fingerprint::DatasetManifest;
 use std::io::{BufRead, BufReader};
 
 fn csv_fields(line: &str) -> Vec<String> {

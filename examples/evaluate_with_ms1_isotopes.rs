@@ -1,14 +1,14 @@
 //! Experiment evaluating the impact of MS1 Isotopic Envelope on Formula & Structure Identification
 //! Compares MS2-only vs MS2 + MS1 Isotope Pattern across GNPS Diverse Standards.
 
-use oxidems::io::mgf::MgfParser;
-use oxidems::sirius::adduct::Adduct;
-use oxidems::sirius::fingerprint::{FingerprintPredictor, StructureDatabase};
-use oxidems::sirius::formula::Formula;
-use oxidems::sirius::scoring::calculate_isotope_distribution;
-use oxidems::sirius::workflow::{
-    AdductSearchStrategy, SiriusClusteringWorkflow, SiriusWorkflowConfig, WorkflowPreset,
+use oxidems::annotation::adduct::Adduct;
+use oxidems::annotation::fingerprint::{FingerprintPredictor, StructureDatabase};
+use oxidems::annotation::formula::Formula;
+use oxidems::annotation::scoring::calculate_isotope_distribution;
+use oxidems::annotation::workflow::{
+    AdductSearchStrategy, AnnotationWorkflowConfig, ClusterAnnotationWorkflow, WorkflowPreset,
 };
+use oxidems::io::mgf::MgfParser;
 use oxidems::spectrum::Peak;
 use oxidems::workflow::MassTolerance;
 use std::collections::HashMap;
@@ -82,7 +82,7 @@ fn main() {
     ground_truth.insert("Naringenin", ("C15H12O5", "Negative"));
 
     // 3. Configure Sirius Workflow
-    let pos_config = SiriusWorkflowConfig {
+    let pos_config = AnnotationWorkflowConfig {
         preset: WorkflowPreset::Metabolomics,
         tolerance: MassTolerance::Ppm(20.0),
         top_k_candidates: 5,
@@ -102,11 +102,11 @@ fn main() {
     neg_config.adduct = Adduct::deprotonated();
     neg_config.adduct_search_strategy = AdductSearchStrategy::Single(Adduct::deprotonated());
 
-    let pos_wf = SiriusClusteringWorkflow::new(pos_config)
+    let pos_wf = ClusterAnnotationWorkflow::new(pos_config)
         .with_fingerprint_predictor(predictor.clone())
         .with_structure_database(db.clone());
 
-    let neg_wf = SiriusClusteringWorkflow::new(neg_config)
+    let neg_wf = ClusterAnnotationWorkflow::new(neg_config)
         .with_fingerprint_predictor(predictor.clone())
         .with_structure_database(db.clone());
 

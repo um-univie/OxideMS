@@ -47,7 +47,7 @@
 //! `CommonLossEdgeScorer` 2-step loss recombinator, `MultimereLossScorer`.
 
 use super::formula::Formula;
-use super::sirius_scoring_tables as t;
+use super::tree_scoring_tables as t;
 use crate::spectrum::Peak;
 use rustc_hash::FxHashMap as HashMap;
 use std::str::FromStr;
@@ -283,7 +283,7 @@ pub fn vertex_score(f: &Formula, mass: f64, mass_dev: f64, is_root: bool) -> f64
                     .copysign(t::STRANGE_ROOT_PENALTY);
         }
         // ChemicalPriorScorer (trained linear SVM formula prior).
-        s += super::sirius_svm::chemical_prior_score(f, mass);
+        s += super::svm::chemical_prior_score(f, mass);
         return s;
     }
     mass_dev + common_fragment_score(f) + strange_fragment_score(f, mass) + phosphor_score(f)

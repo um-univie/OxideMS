@@ -1,11 +1,11 @@
+#[cfg(feature = "annotation")]
+pub mod annotation;
 pub mod builder_macro;
 pub mod clustering;
 pub mod feature_extraction;
 pub mod io;
 pub mod plotting;
 pub mod simd;
-#[cfg(feature = "sirius")]
-pub mod sirius;
 pub mod spectrum;
 pub mod workflow;
 pub use spectrum::*;
