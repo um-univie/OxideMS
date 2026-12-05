@@ -54,10 +54,10 @@ mod tests {
 
     #[test]
     fn other_extensions_are_read_as_mgf() {
-        assert!(
-            !read_spectra("test_files/test2.mgf", false)
-                .unwrap()
-                .is_empty()
-        );
+        let path = std::env::temp_dir().join("oxidems_other_extension_test.peaks");
+        std::fs::copy("test_files/test1.mgf", &path).unwrap();
+        let spectra = read_spectra(path.to_str().unwrap(), false).unwrap();
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(spectra.len(), 2);
     }
 }
