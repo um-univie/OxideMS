@@ -19,6 +19,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering as AtomicOrdering};
 use std::time::Instant;
 
+use super::engine::run_within_budget;
+
 /// Cross-platform positional read on an immutable file reference.
 trait PositionalRead {
     fn read_exact_at(&self, buf: &mut [u8], offset: u64) -> io::Result<()>;
@@ -1485,9 +1487,11 @@ impl SpectralExperiment {
                 .par_iter()
                 .map(|(partition_path, _n_spectra)| process_partition(partition_path))
                 .collect();
-        for (partition_path, _n_spectra) in &large_partitions {
-            per_partition.push(process_partition(partition_path));
-        }
+        per_partition.extend(run_within_budget(
+            &large_partitions,
+            |&(_, n)| n,
+            |(path, _)| process_partition(path),
+        ));
 
         let file = File::create(output_file_name)?;
         let mut writer = BufWriter::new(file);

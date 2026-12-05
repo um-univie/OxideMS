@@ -783,6 +783,67 @@ fn is_mass_sorted(spectra: &[MSNSpectrum]) -> bool {
 /// matmul work they came from. It also never allocates the `n * n` f32
 /// matrix; a 27,832-spectrum partition needed 3.1 GB for that alone.
 ///
+/// Runs `f` on every item and returns the results in input order, several
+/// items at a time but never more at once than the largest one alone would
+/// cost, with the cost of an item taken as `size(item)^2` (its dense
+/// matrices and, at large epsilon, its edge lists). The largest item
+/// therefore runs by itself, as with a sequential loop, so peak memory stays
+/// where it was, while the many items a few times smaller share the
+/// machine: a single one leaves most threads idle in its serial stages
+/// (edge-list assembly, refinement, its largest cluster's linkage).
+pub(crate) fn run_within_budget<I: Sync, T: Send>(
+    items: &[I],
+    size: impl Fn(&I) -> usize + Sync,
+    f: impl Fn(&I) -> T + Sync,
+) -> Vec<T> {
+    use std::sync::{Condvar, Mutex};
+    let cost = |n: usize| (n as u128) * (n as u128);
+    let costs: Vec<u128> = items.iter().map(|it| cost(size(it))).collect();
+    let budget = costs.iter().copied().max().unwrap_or(0);
+    // Largest first, so it runs alone at the start instead of waiting for a
+    // gap at the end.
+    let mut order: Vec<usize> = (0..items.len()).collect();
+    order.sort_by_key(|&i| std::cmp::Reverse(costs[i]));
+    let slots: Vec<Mutex<Option<T>>> = items.iter().map(|_| Mutex::new(None)).collect();
+    let state = Mutex::new((0usize, 0u128)); // (next position in `order`, cost running)
+    let freed = Condvar::new();
+    let workers = rayon::current_num_threads()
+        .clamp(1, 16)
+        .min(items.len().max(1));
+    std::thread::scope(|scope| {
+        for _ in 0..workers {
+            scope.spawn(|| {
+                loop {
+                    let (i, c) = {
+                        let mut st = state.lock().expect("budget lock");
+                        loop {
+                            if st.0 >= order.len() {
+                                return;
+                            }
+                            let i = order[st.0];
+                            let c = costs[i];
+                            if st.1 == 0 || st.1 + c <= budget {
+                                st.0 += 1;
+                                st.1 += c;
+                                break (i, c);
+                            }
+                            st = freed.wait(st).expect("budget lock");
+                        }
+                    };
+                    let result = f(&items[i]);
+                    *slots[i].lock().expect("slot lock") = Some(result);
+                    state.lock().expect("budget lock").1 -= c;
+                    freed.notify_all();
+                }
+            });
+        }
+    });
+    slots
+        .into_iter()
+        .map(|m| m.into_inner().expect("slot lock").expect("every item ran"))
+        .collect()
+}
+
 /// Returns the labels, the bit matrix's `words_per_vertex` and the edges
 /// (for [`LinkageSimilarity::Graph`]), leaving the adjacency in `bit_matrix`
 /// so the caller can hand it to [`collect_and_refine`].
@@ -1915,9 +1976,16 @@ impl ClusterEngine {
         }
         let start = std::time::Instant::now();
 
-        for batch in std::mem::take(&mut self.slow_batches) {
-            let spectra = batch.batch;
-            let (local_assignments, local_max) = self.cluster_slow_batch(&spectra);
+        // Each batch on its own engine (they use the engine's scratch
+        // buffers), several at once within the memory of the largest.
+        let slow_batches = std::mem::take(&mut self.slow_batches);
+        let engine: &Self = self;
+        let results = run_within_budget(
+            &slow_batches,
+            |b| b.batch.len(),
+            |b| engine.settings_copy().cluster_slow_batch(&b.batch),
+        );
+        for (local_assignments, local_max) in results {
             for mut a in local_assignments {
                 a.0 += cluster_offset;
                 cluster_assignments.push(a);
@@ -3697,5 +3765,35 @@ mod settings_copy_tests {
         assert_eq!((copy.min_neighbors, copy.min_shared_peaks), (3, 4));
         assert_eq!(copy.representative_floor, Some(0.85));
         assert!(copy.complete_linkage);
+    }
+}
+
+#[cfg(test)]
+mod budget_tests {
+    use super::run_within_budget;
+    use std::sync::Mutex;
+
+    #[test]
+    fn results_keep_input_order_and_running_cost_stays_within_the_largest() {
+        let sizes = [3usize, 10, 1, 7, 10, 2, 5, 9, 4, 6, 8, 1];
+        let running = Mutex::new((0u128, 0u128)); // (current, max seen)
+        let out = run_within_budget(
+            &(0..sizes.len()).collect::<Vec<_>>(),
+            |&i| sizes[i],
+            |&i| {
+                let c = (sizes[i] * sizes[i]) as u128;
+                {
+                    let mut r = running.lock().unwrap();
+                    r.0 += c;
+                    r.1 = r.1.max(r.0);
+                }
+                std::thread::sleep(std::time::Duration::from_millis(5));
+                running.lock().unwrap().0 -= c;
+                i * 10
+            },
+        );
+        assert_eq!(out, (0..sizes.len()).map(|i| i * 10).collect::<Vec<_>>());
+        assert!(running.lock().unwrap().1 <= 100);
+        assert!(run_within_budget(&[] as &[usize], |&n| n, |_| 0u8).is_empty());
     }
 }
