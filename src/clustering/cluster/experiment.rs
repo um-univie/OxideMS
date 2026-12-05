@@ -2077,8 +2077,17 @@ mod low_mem_tests {
 
     #[test]
     fn low_mem_partitioning_matches_engine_split_on_mz_and_charge() {
-        let file = "test_files/test2.mgf";
-        let tmp_dir = std::env::temp_dir().join("oxidems_low_mem_test");
+        check_low_mem_partitioning("test_files/msnlib_sample.mgf", "oxidems_low_mem_test");
+    }
+
+    #[test]
+    #[ignore = "needs test_files/test2.mgf, a 1 GB MSnLib export that is not in the repository"]
+    fn low_mem_partitioning_matches_engine_split_on_mz_and_charge_full_size() {
+        check_low_mem_partitioning("test_files/test2.mgf", "oxidems_low_mem_test_full");
+    }
+
+    fn check_low_mem_partitioning(file: &str, tmp_name: &str) {
+        let tmp_dir = std::env::temp_dir().join(tmp_name);
         let _ = fs::remove_dir_all(&tmp_dir);
 
         // Ground truth: the real, unmodified in-memory path.

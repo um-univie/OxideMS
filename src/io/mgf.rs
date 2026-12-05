@@ -1068,6 +1068,7 @@ mod mgf_parser_tests {
     }
 
     #[test]
+    #[ignore = "needs test_files/test2.mgf, a 1 GB MSnLib export that is not in the repository"]
     fn test_sequential_with_metadata() {
         let mut config = MgfParserConfig::default();
         config.use_parallel_parsing = false;
@@ -1081,6 +1082,7 @@ mod mgf_parser_tests {
     }
 
     #[test]
+    #[ignore = "needs test_files/test2.mgf, a 1 GB MSnLib export that is not in the repository"]
     fn test_parallel_without_metadata() {
         let mut config = MgfParserConfig::default();
         config.use_parallel_parsing = true;
