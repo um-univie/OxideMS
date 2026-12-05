@@ -32,9 +32,8 @@ oxidems_lib = { git = "https://github.com/um-univie/OxideMS", branch = "main" }
 ```
 
 The default `sirius` feature builds the SIRIUS-style annotation stack
-(`oxidems_lib::sirius`), which pulls in candle, good_lp and the sibling
-`oxidane` crate (a path dependency). Clustering-only users
-should turn it off:
+(`oxidems_lib::sirius`), which pulls in candle, good_lp and
+`oxidane`. Clustering-only users should turn it off:
 
 ```toml
 oxidems_lib = { git = "https://github.com/um-univie/OxideMS", branch = "main", default-features = false }
