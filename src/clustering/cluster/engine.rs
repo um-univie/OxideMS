@@ -79,7 +79,7 @@ const FAST_BATCH_NUMBER: usize = 10000;
 /// Below this many spectra the dense path always uses the triangular
 /// matmul: per-partition setup dominates when a partition holds a handful of
 /// spectra (the median on PXD021518 is 9).
-const WINDOWED_DENSE_MIN_SPECTRA: usize = 8192;
+const WINDOWED_DENSE_MIN_SPECTRA: usize = 256;
 /// A partition must span at least this many precursor tolerance widths
 /// before block-windowed edges beat the triangular matmul. The triangle
 /// computes `n^2 / 2` products; the block scheme computes whole
@@ -201,15 +201,20 @@ pub(crate) enum BatchLinks<'a> {
 
 impl BatchLinks<'_> {
     pub(crate) fn from_edges(n: usize, edges: &[Edge]) -> Self {
-        let mut adj: Vec<Vec<usize>> = vec![Vec::new(); n];
+        let mut degree = vec![0usize; n];
+        for edge in edges {
+            degree[edge.source_id] += 1;
+            degree[edge.target_id] += 1;
+        }
+        let mut adj: Vec<Vec<usize>> = degree.into_iter().map(Vec::with_capacity).collect();
         for edge in edges {
             adj[edge.source_id].push(edge.target_id);
             adj[edge.target_id].push(edge.source_id);
         }
-        for list in adj.iter_mut() {
+        adj.par_iter_mut().with_min_len(256).for_each(|list| {
             list.sort_unstable();
             list.dedup();
-        }
+        });
         BatchLinks::Adjacency(adj)
     }
 
@@ -381,6 +386,112 @@ pub enum LinkageSimilarity {
     Graph,
 }
 
+/// Every spectrum's edges as `(neighbour, score)`, sorted by neighbour and
+/// without repeats, in one flat array: spectrum `i` owns
+/// `entries[start[i]..start[i] + len[i]]`.
+pub(crate) struct EdgeLists {
+    start: Vec<usize>,
+    len: Vec<u32>,
+    entries: Vec<(u32, f32)>,
+}
+
+impl EdgeLists {
+    /// Builds the lists in parallel. Each chunk of `edges` writes to
+    /// positions fixed by per-chunk degree counts, so every list receives its
+    /// entries in exactly the order a sequential pass over `edges` would push
+    /// them, and the per-list sort then gives the same result as one.
+    pub(crate) fn from_edges(n: usize, edges: &[Edge]) -> Self {
+        assert!(n <= u32::MAX as usize, "batch too large for u32 edge lists");
+        const CHUNK: usize = 1 << 20;
+        let chunks: Vec<&[Edge]> = edges.chunks(CHUNK).collect();
+        let counts: Vec<Vec<u32>> = chunks
+            .par_iter()
+            .map(|chunk| {
+                let mut c = vec![0u32; n];
+                for e in *chunk {
+                    c[e.source_id] += 1;
+                    c[e.target_id] += 1;
+                }
+                c
+            })
+            .collect();
+        let mut start = vec![0usize; n + 1];
+        for i in 0..n {
+            start[i + 1] = start[i] + counts.iter().map(|c| c[i] as usize).sum::<usize>();
+        }
+        // Where each chunk starts writing in each list.
+        let mut cursors: Vec<Vec<usize>> = Vec::with_capacity(chunks.len());
+        let mut running = start[..n].to_vec();
+        for c in &counts {
+            cursors.push(running.clone());
+            for i in 0..n {
+                running[i] += c[i] as usize;
+            }
+        }
+        drop(counts);
+        let total = start[n];
+        let mut entries: Vec<(u32, f32)> = Vec::with_capacity(total);
+        struct Out(*mut (u32, f32));
+        unsafe impl Sync for Out {}
+        let out = Out(entries.as_mut_ptr());
+        chunks
+            .par_iter()
+            .zip(cursors.into_par_iter())
+            .for_each(|(chunk, mut cur)| {
+                let out = &out;
+                for e in *chunk {
+                    // SAFETY: the cursors of different chunks cover disjoint
+                    // ranges of each list, all within `total`, and every slot is
+                    // written exactly once before `set_len` below.
+                    unsafe {
+                        out.0
+                            .add(cur[e.source_id])
+                            .write((e.target_id as u32, e.score));
+                        out.0
+                            .add(cur[e.target_id])
+                            .write((e.source_id as u32, e.score));
+                    }
+                    cur[e.source_id] += 1;
+                    cur[e.target_id] += 1;
+                }
+            });
+        // SAFETY: all `total` slots were initialised above.
+        unsafe { entries.set_len(total) };
+        let mut lists: Vec<&mut [(u32, f32)]> = Vec::with_capacity(n);
+        let mut rest = entries.as_mut_slice();
+        for i in 0..n {
+            let (head, tail) = rest.split_at_mut(start[i + 1] - start[i]);
+            lists.push(head);
+            rest = tail;
+        }
+        let len: Vec<u32> = lists
+            .into_par_iter()
+            .with_min_len(256)
+            .map(|list| {
+                list.sort_unstable_by_key(|&(j, _)| j);
+                let mut kept = 0usize;
+                for r in 0..list.len() {
+                    if kept == 0 || list[kept - 1].0 != list[r].0 {
+                        list[kept] = list[r];
+                        kept += 1;
+                    }
+                }
+                kept as u32
+            })
+            .collect();
+        start.truncate(n);
+        Self {
+            start,
+            len,
+            entries,
+        }
+    }
+
+    pub(crate) fn list(&self, i: usize) -> &[(u32, f32)] {
+        &self.entries[self.start[i]..self.start[i] + self.len[i] as usize]
+    }
+}
+
 /// The similarities the DBSCAN step computed for one batch, for
 /// [`LinkageSimilarity::Graph`]. Indices are positions in the batch.
 pub(crate) enum LinkScores<'a> {
@@ -389,7 +500,7 @@ pub(crate) enum LinkScores<'a> {
     /// and `min_shared_peaks` apply exactly as they did for DBSCAN.
     Matrix { similarity: &'a [f32], n: usize },
     /// Per spectrum, its edges as `(neighbour, score)` sorted by neighbour.
-    Lists(Vec<Vec<(usize, f32)>>),
+    Lists(EdgeLists),
     /// No scores available; the exact cosine is used instead.
     Unavailable,
 }
@@ -397,16 +508,7 @@ pub(crate) enum LinkScores<'a> {
 impl LinkScores<'_> {
     /// From an edge list that already passed every edge filter.
     pub(crate) fn from_edges(n: usize, edges: &[Edge]) -> Self {
-        let mut lists: Vec<Vec<(usize, f32)>> = vec![Vec::new(); n];
-        for edge in edges {
-            lists[edge.source_id].push((edge.target_id, edge.score));
-            lists[edge.target_id].push((edge.source_id, edge.score));
-        }
-        for list in lists.iter_mut() {
-            list.sort_unstable_by_key(|&(j, _)| j);
-            list.dedup_by_key(|&mut (j, _)| j);
-        }
-        LinkScores::Lists(lists)
+        LinkScores::Lists(EdgeLists::from_edges(n, edges))
     }
 
     fn available(&self, links: &BatchLinks) -> bool {
@@ -427,9 +529,11 @@ impl LinkScores<'_> {
                     0.0
                 }
             }
-            Self::Lists(lists) => lists[i]
-                .binary_search_by_key(&j, |&(k, _)| k)
-                .map_or(0.0, |p| lists[i][p].1),
+            Self::Lists(lists) => {
+                let list = lists.list(i);
+                list.binary_search_by_key(&(j as u32), |&(k, _)| k)
+                    .map_or(0.0, |p| list[p].1)
+            }
             Self::Unavailable => 0.0,
         }
     }
@@ -440,6 +544,26 @@ impl LinkScores<'_> {
 fn graph_similarities(members: &[usize], links: &BatchLinks, scores: &LinkScores) -> Vec<f32> {
     let k = members.len();
     let mut sim = vec![0.0f32; k * k];
+    // With edge lists, walk each member's list once instead of k^2 binary
+    // searches; the same (first) score per pair either way.
+    if let (LinkScores::Lists(lists), true) = (scores, k > 32) {
+        let local: rustc_hash::FxHashMap<usize, usize> =
+            members.iter().enumerate().map(|(i, &m)| (m, i)).collect();
+        for (a, &m) in members.iter().enumerate() {
+            sim[a * k + a] = 1.0;
+            // Pair (a, b), a < b, takes the score from a's list, as `score`
+            // does below.
+            for &(j, s) in lists.list(m) {
+                if let Some(&b) = local.get(&(j as usize)) {
+                    if a < b {
+                        sim[a * k + b] = s;
+                        sim[b * k + a] = s;
+                    }
+                }
+            }
+        }
+        return sim;
+    }
     for a in 0..k {
         sim[a * k + a] = 1.0;
         for b in (a + 1)..k {
@@ -490,34 +614,55 @@ fn finish_clusters(
     for (cluster, id) in assignments {
         groups[cluster].push(position[&id]);
     }
-    let mut out = Vec::new();
-    let mut next_cluster = 0;
-    for group in groups.iter().filter(|g| g.len() >= 2) {
+    let (links, scores) = graph;
+    // Clusters are independent, so split them in parallel (a large batch
+    // otherwise runs this on one thread), then number them in order.
+    let split = |group: &Vec<usize>| -> Vec<(Vec<usize>, Vec<f32>)> {
         let k = group.len();
-        let (links, scores) = graph;
         let sim = if post.similarity == LinkageSimilarity::Graph && scores.available(links) {
             graph_similarities(group, links, scores)
         } else {
             exact_similarities(group, spectra, post)
         };
-        let parts = match post.complete_linkage {
-            Some(threshold) => complete_linkage_clusters(&sim, k, threshold),
-            None => vec![(0..k).collect()],
-        };
-        for part in parts.into_iter().filter(|p| p.len() >= 2) {
-            let emitted: Vec<(Vec<usize>, Vec<f32>)> = match post.representative_floor {
-                Some(floor) => split_by_representative(&part, &sim, k, floor),
-                None => {
-                    let n = part.len();
-                    vec![(part, vec![f32::NAN; n])]
-                }
-            };
-            for (members, cosines) in emitted {
-                for (&local, cosine) in members.iter().zip(cosines) {
-                    out.push((next_cluster, spectra[group[local]].id, cosine));
-                }
-                next_cluster += 1;
+        match (post.complete_linkage, post.representative_floor) {
+            // Nothing needs the matrix afterwards: let the chain consume it.
+            (Some(threshold), None) => complete_linkage_clusters_owned(sim, k, threshold)
+                .into_iter()
+                .filter(|p| p.len() >= 2)
+                .map(|p| {
+                    let n = p.len();
+                    (p, vec![f32::NAN; n])
+                })
+                .collect(),
+            (linkage, floor) => {
+                let parts = match linkage {
+                    Some(threshold) => complete_linkage_clusters(&sim, k, threshold),
+                    None => vec![(0..k).collect()],
+                };
+                parts
+                    .into_iter()
+                    .filter(|p| p.len() >= 2)
+                    .flat_map(|part| match floor {
+                        Some(floor) => split_by_representative(&part, &sim, k, floor),
+                        None => {
+                            let n = part.len();
+                            vec![(part, vec![f32::NAN; n])]
+                        }
+                    })
+                    .collect()
             }
+        }
+    };
+    let groups: Vec<&Vec<usize>> = groups.iter().filter(|g| g.len() >= 2).collect();
+    let emitted: Vec<Vec<(Vec<usize>, Vec<f32>)>> = groups.par_iter().map(|g| split(g)).collect();
+    let mut out = Vec::new();
+    let mut next_cluster = 0;
+    for (group, parts) in groups.iter().zip(emitted) {
+        for (members, cosines) in parts {
+            for (&local, cosine) in members.iter().zip(cosines) {
+                out.push((next_cluster, spectra[group[local]].id, cosine));
+            }
+            next_cluster += 1;
         }
     }
     (out, next_cluster)
@@ -573,9 +718,14 @@ fn exact_similarities(members: &[usize], spectra: &[MSNSpectrum], post: ClusterP
 /// (a merge is never more similar than the merges below it), so the groups
 /// at `threshold` are exactly those joined by merges reaching it.
 fn complete_linkage_clusters(sim: &[f32], k: usize, threshold: f32) -> Vec<Vec<usize>> {
+    complete_linkage_clusters_owned(sim.to_vec(), k, threshold)
+}
+
+/// [`complete_linkage_clusters`], working in place on `sim`.
+fn complete_linkage_clusters_owned(sim: Vec<f32>, k: usize, threshold: f32) -> Vec<Vec<usize>> {
     // Cluster-to-cluster similarity: the minimum over member pairs. Row `i`
     // stands for the cluster that item `i` was the surviving index of.
-    let mut s = sim.to_vec();
+    let mut s = sim;
     let mut active = vec![true; k];
     let mut remaining = k;
     let mut chain: Vec<usize> = Vec::new();
@@ -723,6 +873,73 @@ fn is_mass_sorted(spectra: &[MSNSpectrum]) -> bool {
 /// matmul work they came from. It also never allocates the `n * n` f32
 /// matrix; a 27,832-spectrum partition needed 3.1 GB for that alone.
 ///
+/// How many largest-item costs [`run_within_budget`] lets run at once.
+/// Measured on the full PXD000561 selection (low-mem, 80 threads, proteomics
+/// preset): 1 -> 143 s / 13.2 GB, 2 -> 114 s / 15.4 GB, 4 -> 95 s / 19.3 GB,
+/// 8 -> 99 s / 23.3 GB.
+const BUDGET_LARGEST_MULTIPLE: u128 = 4;
+
+/// Runs `f` on every item and returns the results in input order, several
+/// items at a time while the summed cost of the running items stays within
+/// [`BUDGET_LARGEST_MULTIPLE`] times the largest item's, the cost of an item
+/// being `size(item)^2` (its dense matrices and, at large epsilon, its edge
+/// lists). A single large item leaves most threads idle in its serial stages
+/// (edge-list assembly, refinement, its largest cluster's linkage), so
+/// several have to share the machine; the cap keeps peak memory to a few
+/// times one item's instead of all of them at once.
+pub(crate) fn run_within_budget<I: Sync, T: Send>(
+    items: &[I],
+    size: impl Fn(&I) -> usize + Sync,
+    f: impl Fn(&I) -> T + Sync,
+) -> Vec<T> {
+    use std::sync::{Condvar, Mutex};
+    let cost = |n: usize| (n as u128) * (n as u128);
+    let costs: Vec<u128> = items.iter().map(|it| cost(size(it))).collect();
+    let budget = costs.iter().copied().max().unwrap_or(0) * BUDGET_LARGEST_MULTIPLE;
+    // Largest first, so it runs alone at the start instead of waiting for a
+    // gap at the end.
+    let mut order: Vec<usize> = (0..items.len()).collect();
+    order.sort_by_key(|&i| std::cmp::Reverse(costs[i]));
+    let slots: Vec<Mutex<Option<T>>> = items.iter().map(|_| Mutex::new(None)).collect();
+    let state = Mutex::new((0usize, 0u128)); // (next position in `order`, cost running)
+    let freed = Condvar::new();
+    let workers = rayon::current_num_threads()
+        .clamp(1, 16)
+        .min(items.len().max(1));
+    std::thread::scope(|scope| {
+        for _ in 0..workers {
+            scope.spawn(|| {
+                loop {
+                    let (i, c) = {
+                        let mut st = state.lock().expect("budget lock");
+                        loop {
+                            if st.0 >= order.len() {
+                                return;
+                            }
+                            let i = order[st.0];
+                            let c = costs[i];
+                            if st.1 == 0 || st.1 + c <= budget {
+                                st.0 += 1;
+                                st.1 += c;
+                                break (i, c);
+                            }
+                            st = freed.wait(st).expect("budget lock");
+                        }
+                    };
+                    let result = f(&items[i]);
+                    *slots[i].lock().expect("slot lock") = Some(result);
+                    state.lock().expect("budget lock").1 -= c;
+                    freed.notify_all();
+                }
+            });
+        }
+    });
+    slots
+        .into_iter()
+        .map(|m| m.into_inner().expect("slot lock").expect("every item ran"))
+        .collect()
+}
+
 /// Returns the labels, the bit matrix's `words_per_vertex` and the edges
 /// (for [`LinkageSimilarity::Graph`]), leaving the adjacency in `bit_matrix`
 /// so the caller can hand it to [`collect_and_refine`].
@@ -1838,26 +2055,29 @@ impl ClusterEngine {
             println!("Starting fast batch");
         }
 
+        // Fast and slow batches run at the same time: the slow ones (largest
+        // first, within the memory of the largest) on their own scheduler,
+        // the fast ones across the rest of the pool.
         let fast_batches = std::mem::take(&mut self.fast_batches);
-        let (fast_assignments, fast_count) = self.process_fast_batches(fast_batches);
+        let slow_batches = std::mem::take(&mut self.slow_batches);
+        let engine: &Self = self;
+        let ((fast_assignments, fast_count), slow_results) = std::thread::scope(|scope| {
+            let slow = scope.spawn(|| {
+                run_within_budget(
+                    &slow_batches,
+                    |b| b.batch.len(),
+                    |b| engine.settings_copy().cluster_slow_batch(&b.batch),
+                )
+            });
+            let fast = engine.process_fast_batches(fast_batches);
+            (fast, slow.join().expect("slow-batch scheduler panicked"))
+        });
         for mut a in fast_assignments {
             a.0 += cluster_offset;
             cluster_assignments.push(a);
         }
         cluster_offset += fast_count;
-
-        if self.verbose {
-            println!(
-                "Done with fast batch after: {}",
-                start.elapsed().as_secs_f32()
-            );
-            println!("Starting slow batch");
-        }
-        let start = std::time::Instant::now();
-
-        for batch in std::mem::take(&mut self.slow_batches) {
-            let spectra = batch.batch;
-            let (local_assignments, local_max) = self.cluster_slow_batch(&spectra);
+        for (local_assignments, local_max) in slow_results {
             for mut a in local_assignments {
                 a.0 += cluster_offset;
                 cluster_assignments.push(a);
@@ -1867,11 +2087,10 @@ impl ClusterEngine {
 
         if self.verbose {
             println!(
-                "Done with slow batch after: {}",
+                "Done with fast and slow batches after: {}",
                 start.elapsed().as_secs_f32()
             );
         }
-
         Ok(Self::build_flat_clusters(cluster_assignments))
     }
 
@@ -3443,6 +3662,91 @@ mod representative_tests {
     }
 
     #[test]
+    fn graph_similarities_from_lists_match_pairwise_lookup() {
+        use rand::{RngExt, SeedableRng};
+        let mut rng = rand::rngs::StdRng::seed_from_u64(11);
+        for _ in 0..200 {
+            let n = rng.random_range(33..200usize);
+            let mut edges = Vec::new();
+            for i in 0..n {
+                for j in (i + 1)..n {
+                    if rng.random_bool(0.2) {
+                        edges.push(Edge {
+                            source_id: i,
+                            target_id: j,
+                            score: rng.random_range(0.5..1.0f32),
+                        });
+                    }
+                }
+            }
+            let mut members: Vec<usize> = (0..n).filter(|_| rng.random_bool(0.7)).collect();
+            for i in (1..members.len()).rev() {
+                members.swap(i, rng.random_range(0..=i));
+            }
+            let links = BatchLinks::from_edges(n, &edges);
+            let scores = LinkScores::from_edges(n, &edges);
+            let k = members.len();
+            let mut expected = vec![0.0f32; k * k];
+            for a in 0..k {
+                expected[a * k + a] = 1.0;
+                for b in (a + 1)..k {
+                    let s = scores.score(&links, members[a], members[b]);
+                    expected[a * k + b] = s;
+                    expected[b * k + a] = s;
+                }
+            }
+            assert_eq!(graph_similarities(&members, &links, &scores), expected);
+        }
+    }
+
+    #[test]
+    fn edge_lists_match_a_sequential_build() {
+        use rand::{RngExt, SeedableRng};
+        let mut rng = rand::rngs::StdRng::seed_from_u64(5);
+        let n = 3000;
+        // More than one 2^20-edge chunk, with repeated pairs (same score).
+        let mut edges: Vec<Edge> = (0..1_300_000)
+            .map(|_| {
+                let a = rng.random_range(0..n);
+                let b = (a + 1 + rng.random_range(0..n - 1)) % n;
+                let (lo, hi) = (a.min(b), a.max(b));
+                Edge {
+                    source_id: lo,
+                    target_id: hi,
+                    score: ((lo * 31 + hi * 17) % 997) as f32 / 997.0,
+                }
+            })
+            .collect();
+        let repeats: Vec<Edge> = edges[..1000]
+            .iter()
+            .map(|e| Edge {
+                source_id: e.source_id,
+                target_id: e.target_id,
+                score: e.score,
+            })
+            .collect();
+        edges.extend(repeats);
+        let mut naive: Vec<Vec<(usize, f32)>> = vec![Vec::new(); n];
+        for e in &edges {
+            naive[e.source_id].push((e.target_id, e.score));
+            naive[e.target_id].push((e.source_id, e.score));
+        }
+        for list in naive.iter_mut() {
+            list.sort_by_key(|&(j, _)| j);
+            list.dedup_by_key(|&mut (j, _)| j);
+        }
+        let lists = EdgeLists::from_edges(n, &edges);
+        for i in 0..n {
+            let got: Vec<(usize, f32)> = lists
+                .list(i)
+                .iter()
+                .map(|&(j, s)| (j as usize, s))
+                .collect();
+            assert_eq!(got, naive[i], "spectrum {i}");
+        }
+    }
+
+    #[test]
     fn graph_matrix_scores_only_count_linked_pairs() {
         // The matrix says A-B = 0.95, but the links (say the mass window or
         // min_shared_peaks) exclude it, so it must not hold a clique.
@@ -3599,5 +3903,35 @@ mod settings_copy_tests {
         assert_eq!((copy.min_neighbors, copy.min_shared_peaks), (3, 4));
         assert_eq!(copy.representative_floor, Some(0.85));
         assert!(copy.complete_linkage);
+    }
+}
+
+#[cfg(test)]
+mod budget_tests {
+    use super::run_within_budget;
+    use std::sync::Mutex;
+
+    #[test]
+    fn results_keep_input_order_and_running_cost_stays_within_the_largest() {
+        let sizes = [3usize, 10, 1, 7, 10, 2, 5, 9, 4, 6, 8, 1];
+        let running = Mutex::new((0u128, 0u128)); // (current, max seen)
+        let out = run_within_budget(
+            &(0..sizes.len()).collect::<Vec<_>>(),
+            |&i| sizes[i],
+            |&i| {
+                let c = (sizes[i] * sizes[i]) as u128;
+                {
+                    let mut r = running.lock().unwrap();
+                    r.0 += c;
+                    r.1 = r.1.max(r.0);
+                }
+                std::thread::sleep(std::time::Duration::from_millis(5));
+                running.lock().unwrap().0 -= c;
+                i * 10
+            },
+        );
+        assert_eq!(out, (0..sizes.len()).map(|i| i * 10).collect::<Vec<_>>());
+        assert!(running.lock().unwrap().1 <= 100 * super::BUDGET_LARGEST_MULTIPLE);
+        assert!(run_within_budget(&[] as &[usize], |&n| n, |_| 0u8).is_empty());
     }
 }
