@@ -19,6 +19,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering as AtomicOrdering};
 use std::time::Instant;
 
+use super::engine::run_within_budget;
+
 /// Cross-platform positional read on an immutable file reference.
 trait PositionalRead {
     fn read_exact_at(&self, buf: &mut [u8], offset: u64) -> io::Result<()>;
@@ -1480,14 +1482,30 @@ impl SpectralExperiment {
             .into_iter()
             .partition(|&(_, n_spectra)| n_spectra < batch_size_threshold);
 
-        let mut per_partition: Vec<io::Result<(Vec<Vec<ClusterRow>>, Vec<ClusterRow>)>> =
-            small_partitions
+        // The large partitions start at once (largest first) on their own
+        // scheduler while the small ones fill the rest of the pool, instead
+        // of waiting for the small phase to drain.
+        let (mut per_partition, large): (
+            Vec<io::Result<(Vec<Vec<ClusterRow>>, Vec<ClusterRow>)>>,
+            _,
+        ) = std::thread::scope(|scope| {
+            let large = scope.spawn(|| {
+                run_within_budget(
+                    &large_partitions,
+                    |&(_, n)| n,
+                    |(path, _)| process_partition(path),
+                )
+            });
+            let small = small_partitions
                 .par_iter()
                 .map(|(partition_path, _n_spectra)| process_partition(partition_path))
                 .collect();
-        for (partition_path, _n_spectra) in &large_partitions {
-            per_partition.push(process_partition(partition_path));
-        }
+            (
+                small,
+                large.join().expect("large-partition scheduler panicked"),
+            )
+        });
+        per_partition.extend(large);
 
         let file = File::create(output_file_name)?;
         let mut writer = BufWriter::new(file);
@@ -1506,26 +1524,48 @@ impl SpectralExperiment {
             self.representative_columns(),
         )?;
 
+        // Rows are formatted in parallel, a block of partitions at a time
+        // (bounding the formatted bytes held), and written in order; each
+        // partition's first cluster number comes from a running count.
+        let per_partition = per_partition.into_iter().collect::<io::Result<Vec<_>>>()?;
+        let with_rep = self.writes_representatives();
+        let file_names = &self.file_names;
         let mut counter = 0usize;
         let mut total_clustered = 0usize;
-        let mut unclustered = Vec::new();
-        for partition_result in per_partition {
-            let (partition_clusters, partition_unclustered) = partition_result?;
-            unclustered.extend(partition_unclustered);
-            for cluster in partition_clusters {
-                counter += 1;
-                for row in cluster {
-                    total_clustered += 1;
-                    write_result_row(
-                        &mut writer,
-                        &self.file_names[row.file_index],
-                        &row,
-                        Some(counter),
-                        self.writes_representatives(),
-                    )?;
-                }
+        for block in per_partition.chunks(256) {
+            let mut first = Vec::with_capacity(block.len());
+            for (clusters, _) in block {
+                first.push(counter);
+                counter += clusters.len();
+                total_clustered += clusters.iter().map(Vec::len).sum::<usize>();
+            }
+            let formatted: Vec<io::Result<Vec<u8>>> = block
+                .par_iter()
+                .zip(first.par_iter())
+                .map(|((clusters, _), &first)| {
+                    let mut buf = Vec::new();
+                    for (c, cluster) in clusters.iter().enumerate() {
+                        for row in cluster {
+                            write_result_row(
+                                &mut buf,
+                                &file_names[row.file_index],
+                                row,
+                                Some(first + c + 1),
+                                with_rep,
+                            )?;
+                        }
+                    }
+                    Ok(buf)
+                })
+                .collect();
+            for buf in formatted {
+                writer.write_all(&buf?)?;
             }
         }
+        let unclustered: Vec<ClusterRow> = per_partition
+            .into_iter()
+            .flat_map(|(_, rows)| rows)
+            .collect();
         self.write_unclustered_rows(&mut writer, unclustered)?;
         writer.flush()?;
         Ok((total_clustered, counter))
