@@ -3,12 +3,13 @@ name = "oxidems"
 version = "0.3.1"
 edition = "2024"
 license = "MIT AND LGPL-3.0-or-later"
-description = "Spectral clustering and SIRIUS-style annotation for mass spectrometry"
+description = "Tandem mass spectrometry in Rust: fast MGF and mzML parsing, preprocessing workflows, spectral clustering of millions of spectra and SIRIUS-style annotation"
 repository = "https://github.com/um-univie/OxideMS"
 documentation = "https://docs.rs/oxidems"
+homepage = "https://github.com/um-univie/OxideMS"
 readme = "README.md"
 keywords = ["mass-spectrometry", "proteomics", "metabolomics", "clustering", "mgf"]
-categories = ["science", "parser-implementations"]
+categories = ["science", "parser-implementations", "algorithms"]
 # Only source and license files are published; scratch/, data and experiment
 # outputs stay out of the crate.
 include = [
