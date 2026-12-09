@@ -1,6 +1,6 @@
 [package]
 name = "oxidems"
-version = "0.3.1"
+version = "0.3.2"
 edition = "2024"
 license = "MIT AND LGPL-3.0-or-later"
 description = "Tandem mass spectrometry in Rust: fast MGF and mzML parsing, preprocessing workflows, spectral clustering of millions of spectra and SIRIUS-style annotation"
