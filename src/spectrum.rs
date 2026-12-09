@@ -364,6 +364,7 @@ impl BinnedSpectrumConfig {
     }
 }
 
+#[derive(Clone)]
 pub struct SpectrumHasher {
     pub min_mz: f64,
     pub max_mz: f64,

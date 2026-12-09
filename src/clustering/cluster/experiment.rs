@@ -1272,11 +1272,15 @@ impl SpectralExperiment {
         let _ = fs::remove_dir_all(&partitions_dir);
         fs::create_dir_all(&partitions_dir)?;
 
+        // On large runs this sort takes seconds on one thread. The spectrum id
+        // breaks ties, so the order is fully determined whatever the sort
+        // algorithm or thread count.
         let mut sorted = std::mem::take(&mut self.low_mem_keys);
-        sorted.sort_unstable_by(|a, b| {
+        sorted.par_sort_unstable_by(|a, b| {
             (a.charge, a.precursor_mz)
                 .partial_cmp(&(b.charge, b.precursor_mz))
                 .unwrap_or(std::cmp::Ordering::Equal)
+                .then(a.id.cmp(&b.id))
         });
         let boundaries = mz_charge_boundaries(
             &sorted,
@@ -1429,6 +1433,20 @@ impl SpectralExperiment {
         output_file_name: &str,
     ) -> io::Result<(usize, usize)> {
         let partition_paths = self.finalize_low_mem_partitions()?;
+        // The shard files are no longer read once the partitions are written.
+        let shards_removed = self.low_mem_spill_dir.clone().map(|dir| {
+            std::thread::spawn(move || {
+                if let Ok(entries) = fs::read_dir(&dir) {
+                    for entry in entries.flatten() {
+                        let name = entry.file_name();
+                        let name = name.to_string_lossy();
+                        if name.starts_with("shard_") && name.ends_with(".bin") {
+                            let _ = fs::remove_file(entry.path());
+                        }
+                    }
+                }
+            })
+        });
 
         type ClusterRow = OutputRow;
 
@@ -1436,6 +1454,9 @@ impl SpectralExperiment {
         let process_partition =
             |partition_path: &Path| -> io::Result<(Vec<Vec<ClusterRow>>, Vec<ClusterRow>)> {
                 let records = Self::load_partition(partition_path)?;
+                // Read once: removing it here spreads the deletions over the
+                // pool instead of leaving them to one thread at the end.
+                let _ = fs::remove_file(partition_path);
                 let mut lookup: HashMap<u64, ClusterRow> = HashMap::with_capacity(records.len());
                 let mut msn_spectra = Vec::with_capacity(records.len());
                 for r in records {
@@ -1524,28 +1545,37 @@ impl SpectralExperiment {
             self.representative_columns(),
         )?;
 
-        // Rows are formatted in parallel, a block of partitions at a time
-        // (bounding the formatted bytes held), and written in order; each
-        // partition's first cluster number comes from a running count.
+        // Rows are formatted in parallel, a block of about a million rows at a
+        // time (bounding the formatted bytes held), and written in order.
+        // Clusters, not partitions, are the unit of work: one large partition
+        // would otherwise format on one thread.
         let per_partition = per_partition.into_iter().collect::<io::Result<Vec<_>>>()?;
         let with_rep = self.writes_representatives();
         let file_names = &self.file_names;
-        let mut counter = 0usize;
-        let mut total_clustered = 0usize;
-        for block in per_partition.chunks(256) {
-            let mut first = Vec::with_capacity(block.len());
-            for (clusters, _) in block {
-                first.push(counter);
-                counter += clusters.len();
-                total_clustered += clusters.iter().map(Vec::len).sum::<usize>();
+        let clusters: Vec<&Vec<ClusterRow>> = per_partition
+            .iter()
+            .flat_map(|(clusters, _)| clusters.iter())
+            .collect();
+        let total_clustered: usize = clusters.iter().map(|c| c.len()).sum();
+        let counter = clusters.len();
+        const BLOCK_ROWS: usize = 1 << 20;
+        const CLUSTERS_PER_TASK: usize = 1024;
+        let mut block_start = 0usize;
+        while block_start < clusters.len() {
+            let mut block_end = block_start;
+            let mut rows = 0usize;
+            while block_end < clusters.len() && (rows < BLOCK_ROWS || block_end == block_start) {
+                rows += clusters[block_end].len();
+                block_end += 1;
             }
-            let formatted: Vec<io::Result<Vec<u8>>> = block
-                .par_iter()
-                .zip(first.par_iter())
-                .map(|((clusters, _), &first)| {
+            let formatted: Vec<io::Result<Vec<u8>>> = clusters[block_start..block_end]
+                .par_chunks(CLUSTERS_PER_TASK)
+                .enumerate()
+                .map(|(chunk, part)| {
+                    let first = block_start + chunk * CLUSTERS_PER_TASK;
                     let mut buf = Vec::new();
-                    for (c, cluster) in clusters.iter().enumerate() {
-                        for row in cluster {
+                    for (c, cluster) in part.iter().enumerate() {
+                        for row in cluster.iter() {
                             write_result_row(
                                 &mut buf,
                                 &file_names[row.file_index],
@@ -1561,13 +1591,18 @@ impl SpectralExperiment {
             for buf in formatted {
                 writer.write_all(&buf?)?;
             }
+            block_start = block_end;
         }
+        drop(clusters);
         let unclustered: Vec<ClusterRow> = per_partition
             .into_iter()
             .flat_map(|(_, rows)| rows)
             .collect();
         self.write_unclustered_rows(&mut writer, unclustered)?;
         writer.flush()?;
+        if let Some(handle) = shards_removed {
+            let _ = handle.join();
+        }
         Ok((total_clustered, counter))
     }
 

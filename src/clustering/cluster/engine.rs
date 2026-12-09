@@ -539,6 +539,17 @@ impl LinkScores<'_> {
     }
 }
 
+/// Groups at least this large fill their graph similarities in parallel.
+const PAR_GRAPH_SIM_MIN: usize = 2048;
+
+/// Rows of the lower triangle one parallel task mirrors; short rows near the
+/// top would otherwise each be a task of their own.
+const MIRROR_ROWS_PER_TASK: usize = 64;
+
+/// [`PAR_GRAPH_SIM_MIN`], lowered by a test to reach the parallel path.
+static GRAPH_SIM_PAR_MIN: std::sync::atomic::AtomicUsize =
+    std::sync::atomic::AtomicUsize::new(PAR_GRAPH_SIM_MIN);
+
 /// Row-major `k * k` graph similarities between `members` (indices into the
 /// batch); see [`LinkageSimilarity::Graph`].
 fn graph_similarities(members: &[usize], links: &BatchLinks, scores: &LinkScores) -> Vec<f32> {
@@ -549,16 +560,46 @@ fn graph_similarities(members: &[usize], links: &BatchLinks, scores: &LinkScores
     if let (LinkScores::Lists(lists), true) = (scores, k > 32) {
         let local: rustc_hash::FxHashMap<usize, usize> =
             members.iter().enumerate().map(|(i, &m)| (m, i)).collect();
-        for (a, &m) in members.iter().enumerate() {
-            sim[a * k + a] = 1.0;
+        // Upper triangle row by row (each row from its own list), then the
+        // lower triangle mirrored from it, both in parallel for large k.
+        let fill_row = |a: usize, row: &mut [f32]| {
+            row[a] = 1.0;
             // Pair (a, b), a < b, takes the score from a's list, as `score`
             // does below.
-            for &(j, s) in lists.list(m) {
+            for &(j, s) in lists.list(members[a]) {
                 if let Some(&b) = local.get(&(j as usize)) {
                     if a < b {
-                        sim[a * k + b] = s;
-                        sim[b * k + a] = s;
+                        row[b] = s;
                     }
+                }
+            }
+        };
+        if k >= GRAPH_SIM_PAR_MIN.load(std::sync::atomic::Ordering::Relaxed) {
+            sim.par_chunks_mut(k)
+                .enumerate()
+                .for_each(|(a, row)| fill_row(a, row));
+            struct Shared(*mut f32);
+            unsafe impl Sync for Shared {}
+            let base = Shared(sim.as_mut_ptr());
+            (1..k)
+                .into_par_iter()
+                .with_min_len(MIRROR_ROWS_PER_TASK)
+                .for_each(|b| {
+                    let base = &base;
+                    for a in 0..b {
+                        // SAFETY: row b's lower part (a < b) is written only
+                        // here, by this task; the upper-triangle entries read
+                        // (row a, column b > a) are never written in this pass.
+                        unsafe { *base.0.add(b * k + a) = *base.0.add(a * k + b) };
+                    }
+                });
+        } else {
+            for (a, row) in sim.chunks_mut(k).enumerate() {
+                fill_row(a, row);
+            }
+            for b in 1..k {
+                for a in 0..b {
+                    sim[b * k + a] = sim[a * k + b];
                 }
             }
         }
@@ -1790,12 +1831,9 @@ impl ClusterEngine {
             batch_size_threshold: self.batch_size_threshold,
             approximate_threshold: self.approximate_threshold,
             ivf_training: self.ivf_training,
-            hasher: SpectrumHasher::new(
-                self.hasher.min_mz,
-                self.hasher.max_mz,
-                self.hasher.tolerance,
-                self.hasher.hash_len,
-            ),
+            // Cloning the table avoids rebuilding it for each of the thousands
+            // of partitions in a large run.
+            hasher: self.hasher.clone(),
             exact: self.exact,
             min_neighbors: self.min_neighbors,
             min_shared_peaks: self.min_shared_peaks,
@@ -2061,17 +2099,22 @@ impl ClusterEngine {
         let fast_batches = std::mem::take(&mut self.fast_batches);
         let slow_batches = std::mem::take(&mut self.slow_batches);
         let engine: &Self = self;
-        let ((fast_assignments, fast_count), slow_results) = std::thread::scope(|scope| {
-            let slow = scope.spawn(|| {
-                run_within_budget(
-                    &slow_batches,
-                    |b| b.batch.len(),
-                    |b| engine.settings_copy().cluster_slow_batch(&b.batch),
-                )
-            });
-            let fast = engine.process_fast_batches(fast_batches);
-            (fast, slow.join().expect("slow-batch scheduler panicked"))
-        });
+        let ((fast_assignments, fast_count), slow_results) = if slow_batches.is_empty() {
+            // Most low-memory partitions: no scheduler thread to start.
+            (engine.process_fast_batches(fast_batches), Vec::new())
+        } else {
+            std::thread::scope(|scope| {
+                let slow = scope.spawn(|| {
+                    run_within_budget(
+                        &slow_batches,
+                        |b| b.batch.len(),
+                        |b| engine.settings_copy().cluster_slow_batch(&b.batch),
+                    )
+                });
+                let fast = engine.process_fast_batches(fast_batches);
+                (fast, slow.join().expect("slow-batch scheduler panicked"))
+            })
+        };
         for mut a in fast_assignments {
             a.0 += cluster_offset;
             cluster_assignments.push(a);
@@ -3697,6 +3740,38 @@ mod representative_tests {
             }
             assert_eq!(graph_similarities(&members, &links, &scores), expected);
         }
+    }
+
+    #[test]
+    fn parallel_graph_similarities_match_sequential() {
+        use rand::{RngExt, SeedableRng};
+        use std::sync::atomic::Ordering;
+        let mut rng = rand::rngs::StdRng::seed_from_u64(23);
+        let n = 600;
+        let mut edges = Vec::new();
+        for i in 0..n {
+            for j in (i + 1)..n {
+                if rng.random_bool(0.3) {
+                    edges.push(Edge {
+                        source_id: i,
+                        target_id: j,
+                        score: rng.random_range(0.5..1.0f32),
+                    });
+                }
+            }
+        }
+        let mut members: Vec<usize> = (0..n).filter(|_| rng.random_bool(0.8)).collect();
+        for i in (1..members.len()).rev() {
+            members.swap(i, rng.random_range(0..=i));
+        }
+        let links = BatchLinks::from_edges(n, &edges);
+        let scores = LinkScores::from_edges(n, &edges);
+        let sequential = graph_similarities(&members, &links, &scores);
+        // Just above the k > 32 cut-off of the list path.
+        GRAPH_SIM_PAR_MIN.store(33, Ordering::Relaxed);
+        let parallel = graph_similarities(&members, &links, &scores);
+        GRAPH_SIM_PAR_MIN.store(PAR_GRAPH_SIM_MIN, Ordering::Relaxed);
+        assert_eq!(parallel, sequential);
     }
 
     #[test]
